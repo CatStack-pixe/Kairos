@@ -1,0 +1,44 @@
+CREATE TABLE Circle (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    color_argb INTEGER NOT NULL
+);
+
+CREATE TABLE PersonCircle (
+    person_id TEXT NOT NULL,
+    circle_id TEXT NOT NULL,
+    PRIMARY KEY (person_id, circle_id)
+);
+
+selectAllCircles:
+SELECT id, name, color_argb AS colorArgb
+FROM Circle
+ORDER BY name COLLATE NOCASE;
+
+selectCircleIdsForPerson:
+SELECT circle_id
+FROM PersonCircle
+WHERE person_id = ?;
+
+upsertCircle:
+INSERT OR REPLACE INTO Circle (id, name, color_argb)
+VALUES (?, ?, ?);
+
+deleteCircleMemberships:
+DELETE FROM PersonCircle WHERE circle_id = ?;
+
+deleteCircle:
+DELETE FROM Circle WHERE id = ?;
+
+deletePersonCircleMemberships:
+DELETE FROM PersonCircle WHERE person_id = ?;
+
+insertPersonCircleMembership:
+INSERT OR IGNORE INTO PersonCircle (person_id, circle_id)
+VALUES (?, ?);
+
+deleteAllPersonCircleMemberships:
+DELETE FROM PersonCircle;
+
+deleteAllCircles:
+DELETE FROM Circle;

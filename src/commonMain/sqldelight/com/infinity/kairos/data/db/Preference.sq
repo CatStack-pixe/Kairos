@@ -1,0 +1,12 @@
+CREATE TABLE AppPreference (
+    preference_key TEXT NOT NULL PRIMARY KEY,
+    preference_json TEXT NOT NULL
+);
+
+selectAllPreferences:
+SELECT preference_key AS preferenceKey, preference_json AS preferenceJson
+FROM AppPreference;
+
+upsertPreference:
+INSERT OR REPLACE INTO AppPreference (preference_key, preference_json)
+VALUES (?, ?);

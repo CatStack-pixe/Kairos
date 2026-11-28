@@ -43,3 +43,16 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Android and Kotlin Multiplatform ###
+local.properties
+*.hprof
+.kotlin/
+
+### Xcode ###
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+### Local project handoff ###
+HANDOFF.md

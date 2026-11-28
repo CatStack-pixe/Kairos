@@ -1,0 +1,181 @@
+package com.infinity.kairos
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.infinity.kairos.calendar.ReminderPlanner
+import com.infinity.kairos.domain.model.AppPreferences
+import com.infinity.kairos.domain.model.Person
+import com.infinity.kairos.domain.model.ReminderSyncResult
+import com.infinity.kairos.domain.platform.BackupFileGateway
+import com.infinity.kairos.domain.platform.AvatarStorage
+import com.infinity.kairos.domain.platform.ReminderScheduler
+import com.infinity.kairos.domain.repository.KairosRepository
+import com.infinity.kairos.feature.calendar.CalendarScreen
+import com.infinity.kairos.feature.circles.CirclesScreen
+import com.infinity.kairos.feature.people.PersonEditorDialog
+import com.infinity.kairos.feature.settings.SettingsScreen
+import com.infinity.kairos.feature.theme.KairosTheme
+import com.infinity.kairos.feature.upcoming.UpcomingScreen
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
+import kotlin.random.Random
+
+private enum class Destination(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+) {
+    CALENDAR("日历", Icons.Default.CalendarMonth),
+    UPCOMING("即将到来", Icons.Default.Event),
+    CIRCLES("圈子", Icons.Default.Groups),
+    SETTINGS("设置", Icons.Default.Settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KairosApp(
+    repository: KairosRepository,
+    reminderScheduler: ReminderScheduler,
+    backupFileGateway: BackupFileGateway,
+    avatarStorage: AvatarStorage,
+) {
+    val people by repository.observePeople().collectAsState(initial = emptyList())
+    val circles by repository.observeCircles().collectAsState(initial = emptyList())
+    val preferences by repository.observePreferences()
+        .collectAsState(initial = AppPreferences())
+    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val scope = rememberCoroutineScope()
+    var destination by remember { mutableStateOf(Destination.CALENDAR) }
+    var selectedCircleId by remember { mutableStateOf<String?>(null) }
+    var editorPerson by remember { mutableStateOf<Person?>(null) }
+    var isEditorOpen by remember { mutableStateOf(false) }
+    var reminderSyncResult by remember { mutableStateOf(ReminderSyncResult()) }
+    val plannedReminders = remember(people, preferences.reminders, today) {
+        ReminderPlanner.plan(people, preferences.reminders, today)
+    }
+    LaunchedEffect(plannedReminders) {
+        reminderSyncResult = reminderScheduler.sync(plannedReminders)
+    }
+
+    KairosTheme(settings = preferences.appearance) {
+        Scaffold(
+            topBar = {
+                TopAppBar(title = { Text("Kairos") })
+            },
+            bottomBar = {
+                NavigationBar {
+                    Destination.entries.forEach { item ->
+                        NavigationBarItem(
+                            selected = destination == item,
+                            onClick = { destination = item },
+                            icon = { Icon(item.icon, contentDescription = null) },
+                            label = { Text(item.label) },
+                        )
+                    }
+                }
+            },
+            floatingActionButton = {
+                if (destination == Destination.CALENDAR || destination == Destination.UPCOMING) {
+                    FloatingActionButton(
+                        onClick = {
+                            editorPerson = null
+                            isEditorOpen = true
+                        },
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "添加生日")
+                    }
+                }
+            },
+        ) { padding ->
+            val contentModifier = Modifier.padding(padding)
+            when (destination) {
+                Destination.CALENDAR -> CalendarScreen(
+                    people = people,
+                    avatarStorage = avatarStorage,
+                    initialDate = today,
+                    circleId = selectedCircleId,
+                    onEditPerson = {
+                        editorPerson = it
+                        isEditorOpen = true
+                    },
+                    modifier = contentModifier,
+                )
+                Destination.UPCOMING -> UpcomingScreen(
+                    people = people,
+                    avatarStorage = avatarStorage,
+                    circles = circles,
+                    selectedCircleId = selectedCircleId,
+                    onCircleSelected = { selectedCircleId = it },
+                    onEditPerson = {
+                        editorPerson = it
+                        isEditorOpen = true
+                    },
+                    modifier = contentModifier,
+                )
+                Destination.CIRCLES -> CirclesScreen(
+                    people = people,
+                    circles = circles,
+                    selectedCircleId = selectedCircleId,
+                    onCircleSelected = {
+                        selectedCircleId = it
+                        destination = Destination.UPCOMING
+                    },
+                    onSaveCircle = { circle -> scope.launch { repository.saveCircle(circle) } },
+                    modifier = contentModifier,
+                )
+                Destination.SETTINGS -> SettingsScreen(
+                    preferences = preferences,
+                    backupFileGateway = backupFileGateway,
+                    reminderSyncResult = reminderSyncResult,
+                    onPreferencesChanged = { updated ->
+                        scope.launch { repository.savePreferences(updated) }
+                    },
+                    modifier = contentModifier,
+                )
+            }
+        }
+
+        if (isEditorOpen) {
+            PersonEditorDialog(
+                initialPerson = editorPerson,
+                circles = circles,
+                defaultLunarLeapPolicy = preferences.defaultLunarLeapPolicy,
+                avatarStorage = avatarStorage,
+                onDismiss = { isEditorOpen = false },
+                onSave = { person ->
+                    scope.launch { repository.savePerson(person) }
+                    isEditorOpen = false
+                },
+                onDelete = { person ->
+                    scope.launch { repository.deletePerson(person.id) }
+                    isEditorOpen = false
+                },
+            )
+        }
+    }
+}
+
+internal fun newPersonId(): String = Random.nextLong().toULong().toString(16)

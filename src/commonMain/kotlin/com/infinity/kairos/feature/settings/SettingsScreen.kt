@@ -1,0 +1,397 @@
+package com.infinity.kairos.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.infinity.kairos.domain.model.AppPreferences
+import com.infinity.kairos.domain.model.LunarLeapPolicy
+import com.infinity.kairos.domain.model.ReminderSyncResult
+import com.infinity.kairos.domain.model.ThemeMode
+import com.infinity.kairos.domain.model.ThemePreset
+import com.infinity.kairos.domain.platform.BackupFileGateway
+import kotlinx.coroutines.launch
+
+private val reminderOffsets = listOf(0, 1, 3, 7, 14, 30)
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+fun SettingsScreen(
+    preferences: AppPreferences,
+    backupFileGateway: BackupFileGateway,
+    reminderSyncResult: ReminderSyncResult,
+    onPreferencesChanged: (AppPreferences) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val appearance = preferences.appearance
+    val reminders = preferences.reminders
+    val scope = rememberCoroutineScope()
+    var backupStatus by remember { mutableStateOf("") }
+    var confirmReplace by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "外观",
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = appearance.mode == mode,
+                    onClick = {
+                        onPreferencesChanged(preferences.copy(
+                            appearance = appearance.copy(mode = mode),
+                        ))
+                    },
+                    label = {
+                        Text(
+                            when (mode) {
+                                ThemeMode.SYSTEM -> "跟随系统"
+                                ThemeMode.LIGHT -> "浅色"
+                                ThemeMode.DARK -> "深色"
+                            },
+                        )
+                    },
+                )
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemePreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = appearance.preset == preset,
+                    onClick = {
+                        onPreferencesChanged(preferences.copy(
+                            appearance = appearance.copy(
+                                preset = preset,
+                                customPrimaryArgb = null,
+                                customAccentArgb = null,
+                            ),
+                        ))
+                    },
+                    label = {
+                        Text(
+                            when (preset) {
+                                ThemePreset.CORAL_MINT -> "珊瑚薄荷"
+                                ThemePreset.LAVENDER_SAGE -> "雾紫鼠尾草"
+                                ThemePreset.SKY_APRICOT -> "晴空杏色"
+                            },
+                        )
+                    },
+                    leadingIcon = {
+                        val colors = presetColors(preset)
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            colors.forEach { color ->
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.size(10.dp).clip(CircleShape).background(color),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        var primaryHex by remember(appearance.customPrimaryArgb) {
+            mutableStateOf(appearance.customPrimaryArgb?.toHex().orEmpty())
+        }
+        var accentHex by remember(appearance.customAccentArgb) {
+            mutableStateOf(appearance.customAccentArgb?.toHex().orEmpty())
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = primaryHex,
+                onValueChange = {
+                    primaryHex = it
+                    it.toArgbOrNull()?.let { value ->
+                        onPreferencesChanged(preferences.copy(
+                            appearance = appearance.copy(customPrimaryArgb = value),
+                        ))
+                    }
+                },
+                label = { Text("主色 HEX") },
+                placeholder = { Text("#B95F50") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = accentHex,
+                onValueChange = {
+                    accentHex = it
+                    it.toArgbOrNull()?.let { value ->
+                        onPreferencesChanged(preferences.copy(
+                            appearance = appearance.copy(customAccentArgb = value),
+                        ))
+                    }
+                },
+                label = { Text("辅助色 HEX") },
+                placeholder = { Text("#52786C") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "生日提醒",
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        SettingSwitch(
+            title = "启用本地提醒",
+            checked = reminders.enabled,
+            onCheckedChange = {
+                onPreferencesChanged(preferences.copy(
+                    reminders = reminders.copy(enabled = it),
+                ))
+            },
+        )
+        if (reminders.enabled) {
+            if (reminderSyncResult.notScheduledCount > 0) {
+                Text(
+                    "${reminderSyncResult.notScheduledCount} 条提醒未能加入系统通知队列",
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text(
+                "提醒时间",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            var reminderTime by remember(reminders.localTime) {
+                mutableStateOf(reminders.localTime)
+            }
+            OutlinedTextField(
+                value = reminderTime,
+                onValueChange = { value ->
+                    reminderTime = value.take(5)
+                    if (value.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))) {
+                        onPreferencesChanged(preferences.copy(
+                            reminders = reminders.copy(localTime = value),
+                        ))
+                    }
+                },
+                label = { Text("24 小时制") },
+                singleLine = true,
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            )
+            Text(
+                "提前提醒",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                reminderOffsets.forEach { offset ->
+                    FilterChip(
+                        selected = offset in reminders.daysBefore,
+                        onClick = {
+                            val updated = if (offset in reminders.daysBefore) {
+                                reminders.daysBefore - offset
+                            } else {
+                                reminders.daysBefore + offset
+                            }
+                            onPreferencesChanged(preferences.copy(
+                                reminders = reminders.copy(daysBefore = updated),
+                            ))
+                        },
+                        label = { Text(if (offset == 0) "当天" else "提前 ${offset} 天") },
+                    )
+                }
+            }
+            SettingSwitch(
+                title = "通知显示姓名",
+                checked = reminders.showPersonName,
+                onCheckedChange = {
+                    onPreferencesChanged(preferences.copy(
+                        reminders = reminders.copy(showPersonName = it),
+                    ))
+                },
+            )
+            SettingSwitch(
+                title = "通知显示联系方式",
+                checked = reminders.showContactDetails,
+                onCheckedChange = {
+                    onPreferencesChanged(preferences.copy(
+                        reminders = reminders.copy(showContactDetails = it),
+                    ))
+                },
+            )
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "农历规则",
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            "没有对应闰月时",
+            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LunarLeapPolicy.entries.forEach { policy ->
+                FilterChip(
+                    selected = preferences.defaultLunarLeapPolicy == policy,
+                    onClick = {
+                        onPreferencesChanged(preferences.copy(defaultLunarLeapPolicy = policy))
+                    },
+                    label = {
+                        Text(if (policy == LunarLeapPolicy.SKIP) "当年跳过" else "按普通月")
+                    },
+                )
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "数据备份",
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = {
+                    scope.launch {
+                        runCatching { backupFileGateway.exportBackup() }
+                            .onSuccess { exported ->
+                                backupStatus = if (exported) "备份文件已保存" else ""
+                            }
+                            .onFailure { backupStatus = "备份失败，请重试" }
+                    }
+                },
+            ) {
+                Text("导出备份")
+            }
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        runCatching { backupFileGateway.importBackup(false) }
+                            .onSuccess { imported ->
+                                backupStatus = if (imported) "合并完成" else ""
+                            }
+                            .onFailure { backupStatus = "导入失败，请检查备份文件" }
+                    }
+                },
+            ) {
+                Text("合并导入")
+            }
+            TextButton(onClick = { confirmReplace = true }) {
+                Text("替换本机数据", color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (backupStatus.isNotBlank()) {
+            Text(
+                backupStatus,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+
+    if (confirmReplace) {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            title = { Text("替换本机数据？") },
+            text = { Text("现有生日和圈子记录将被备份内容替换。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmReplace = false
+                        scope.launch {
+                            runCatching { backupFileGateway.importBackup(true) }
+                                .onSuccess { imported ->
+                                    backupStatus = if (imported) "恢复完成" else ""
+                                }
+                                .onFailure { backupStatus = "恢复失败，请检查备份文件" }
+                        }
+                    },
+                ) {
+                    Text("替换", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReplace = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private fun presetColors(preset: ThemePreset): List<Color> = when (preset) {
+    ThemePreset.CORAL_MINT -> listOf(Color(0xFFB95F50), Color(0xFF52786C), Color(0xFFC09455))
+    ThemePreset.LAVENDER_SAGE -> listOf(Color(0xFF776A8A), Color(0xFF637B68), Color(0xFFB17C67))
+    ThemePreset.SKY_APRICOT -> listOf(Color(0xFF557C99), Color(0xFF748169), Color(0xFFBC795F))
+}
+
+private fun String.toArgbOrNull(): Long? =
+    removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { 0xFF000000 or it }
+
+private fun Long.toHex(): String =
+    "#" + (this and 0x00FFFFFF).toString(16).padStart(6, '0').uppercase()
