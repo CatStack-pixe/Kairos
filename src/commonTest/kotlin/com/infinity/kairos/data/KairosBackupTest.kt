@@ -1,0 +1,45 @@
+package com.infinity.kairos.data
+
+import com.infinity.kairos.domain.model.AppPreferences
+import com.infinity.kairos.domain.model.Birthday
+import com.infinity.kairos.domain.model.CalendarKind
+import com.infinity.kairos.domain.model.KairosBackup
+import com.infinity.kairos.domain.model.Person
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class KairosBackupTest {
+    @Test
+    fun versionedBackupRoundTripsWithPeopleAndAvatarBytes() {
+        val backup = KairosBackup(
+            people = listOf(
+                Person(
+                    id = "person-1",
+                    displayName = "Kairos",
+                    birthday = Birthday(CalendarKind.GREGORIAN, month = 11, day = 29),
+                ),
+            ),
+            circles = emptyList(),
+            preferences = AppPreferences(),
+            avatarBase64ByPersonId = mapOf("person-1" to "aGVsbG8="),
+        )
+
+        assertEquals(backup, Json.decodeFromString(Json.encodeToString(backup)))
+    }
+
+    @Test
+    fun unsupportedBackupVersionIsRejected() {
+        assertFailsWith<IllegalArgumentException> {
+            KairosBackup(
+                schemaVersion = KairosBackup.CURRENT_SCHEMA_VERSION + 1,
+                people = emptyList(),
+                circles = emptyList(),
+                preferences = AppPreferences(),
+            )
+        }
+    }
+}

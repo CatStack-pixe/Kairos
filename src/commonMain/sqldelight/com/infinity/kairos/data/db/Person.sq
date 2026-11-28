@@ -1,0 +1,65 @@
+CREATE TABLE Person (
+    id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    birthday_calendar TEXT NOT NULL,
+    birthday_month INTEGER NOT NULL,
+    birthday_day INTEGER NOT NULL,
+    birthday_is_leap_month INTEGER NOT NULL DEFAULT 0,
+    lunar_leap_policy TEXT NOT NULL DEFAULT 'SKIP',
+    february_29_policy TEXT NOT NULL DEFAULT 'FEBRUARY_28',
+    birth_year INTEGER,
+    full_name TEXT,
+    nickname TEXT,
+    phone TEXT,
+    email TEXT,
+    social_handle TEXT,
+    notes TEXT,
+    extra_fields_json TEXT NOT NULL DEFAULT '{}',
+    avatar_path TEXT
+);
+
+selectAll:
+SELECT
+    id,
+    display_name AS displayName,
+    birthday_calendar AS birthdayCalendar,
+    birthday_month AS birthdayMonth,
+    birthday_day AS birthdayDay,
+    birthday_is_leap_month AS birthdayIsLeapMonth,
+    lunar_leap_policy AS lunarLeapPolicy,
+    february_29_policy AS february29Policy,
+    birth_year AS birthYear,
+    full_name AS fullName,
+    nickname,
+    phone,
+    email,
+    social_handle AS socialHandle,
+    notes,
+    extra_fields_json AS extraFieldsJson,
+    avatar_path AS avatarPath
+FROM Person
+ORDER BY display_name COLLATE NOCASE;
+
+upsertPerson:
+INSERT OR REPLACE INTO Person (
+    id,
+    display_name,
+    birthday_calendar,
+    birthday_month,
+    birthday_day,
+    birthday_is_leap_month,
+    lunar_leap_policy,
+    february_29_policy,
+    birth_year,
+    full_name,
+    nickname,
+    phone,
+    email,
+    social_handle,
+    notes,
+    extra_fields_json,
+    avatar_path
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deletePerson:
+DELETE FROM Person WHERE id = ?;

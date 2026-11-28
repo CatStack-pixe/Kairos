@@ -1,0 +1,146 @@
+package com.infinity.kairos
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.infinity.kairos.domain.platform.ReminderScheduler
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlin.time.Clock
+
+interface AndroidNotificationSurfaceAdapter {
+    fun decorate(builder: Notification.Builder)
+}
+
+private object AndroidNotificationSurface {
+    var adapter: AndroidNotificationSurfaceAdapter = DefaultNotificationSurfaceAdapter
+}
+
+class AndroidReminderScheduler(
+    private val context: Context,
+    private val surfaceAdapter: AndroidNotificationSurfaceAdapter = DefaultNotificationSurfaceAdapter,
+) : ReminderScheduler {
+    private val alarmManager = context.getSystemService(AlarmManager::class.java)
+    private val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    init {
+        AndroidNotificationSurface.adapter = surfaceAdapter
+    }
+
+    override fun sync(reminders: List<PlannedReminder>) {
+        requestNotificationPermissionIfNeeded()
+        val oldIds = preferences.getStringSet(SCHEDULED_IDS_KEY, emptySet()).orEmpty()
+        oldIds.forEach { id ->
+            val pendingIntent = pendingIntent(id, createIntent(id, "", ""))
+            if (pendingIntent != null) alarmManager.cancel(pendingIntent)
+        }
+
+        val scheduledIds = mutableSetOf<String>()
+        val now = Clock.System.now().toEpochMilliseconds()
+        reminders.forEach { reminder ->
+            val triggerAt = LocalDateTime(
+                reminder.date.year,
+                reminder.date.month,
+                reminder.date.day,
+                reminder.hour,
+                reminder.minute,
+            ).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+            if (triggerAt <= now) return@forEach
+
+            val intent = createIntent(reminder.id, reminder.title, reminder.body)
+            val pendingIntent = pendingIntent(reminder.id, intent) ?: return@forEach
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            scheduledIds += reminder.id
+        }
+        preferences.edit().putStringSet(SCHEDULED_IDS_KEY, scheduledIds).apply()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val asked = preferences.getBoolean(PERMISSION_REQUESTED_KEY, false)
+        if (!asked && context is Activity) {
+            preferences.edit().putBoolean(PERMISSION_REQUESTED_KEY, true).apply()
+            context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE)
+        }
+    }
+
+    private fun createIntent(id: String, title: String, body: String): Intent =
+        Intent(context, BirthdayAlarmReceiver::class.java)
+            .setAction(id)
+            .putExtra(EXTRA_TITLE, title)
+            .putExtra(EXTRA_BODY, body)
+
+    private fun pendingIntent(id: String, intent: Intent): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            id.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private companion object {
+        const val PREFS_NAME = "kairos_reminders"
+        const val SCHEDULED_IDS_KEY = "scheduled_ids"
+        const val PERMISSION_REQUESTED_KEY = "permission_requested"
+        const val REQUEST_CODE = 4120
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_BODY = "body"
+    }
+}
+
+private object DefaultNotificationSurfaceAdapter : AndroidNotificationSurfaceAdapter {
+    override fun decorate(builder: Notification.Builder) {
+        builder.setCategory(Notification.CATEGORY_EVENT)
+    }
+}
+
+class BirthdayAlarmReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "生日提醒", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+            .setContentTitle(intent.getStringExtra(EXTRA_TITLE).orEmpty())
+            .setContentText(intent.getStringExtra(EXTRA_BODY).orEmpty())
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+        AndroidNotificationSurface.adapter.decorate(builder)
+        val notification = builder.build()
+        manager.notify(intent.action.hashCode(), notification)
+    }
+
+    private companion object {
+        const val CHANNEL_ID = "birthday_reminders"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_BODY = "body"
+    }
+}

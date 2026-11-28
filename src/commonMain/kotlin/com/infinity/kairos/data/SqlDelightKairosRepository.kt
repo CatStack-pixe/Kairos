@@ -1,0 +1,139 @@
+package com.infinity.kairos.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.db.SqlDriver
+import com.infinity.kairos.data.db.KairosDatabase
+import com.infinity.kairos.domain.model.AppPreferences
+import com.infinity.kairos.domain.model.Birthday
+import com.infinity.kairos.domain.model.CalendarKind
+import com.infinity.kairos.domain.model.Circle
+import com.infinity.kairos.domain.model.February29Policy
+import com.infinity.kairos.domain.model.LunarLeapPolicy
+import com.infinity.kairos.domain.model.Person
+import com.infinity.kairos.domain.repository.KairosRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+
+class SqlDelightKairosRepository(
+    driver: SqlDriver,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : KairosRepository {
+    private val database = KairosDatabase(driver)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun observePeople(): Flow<List<Person>> =
+        database.personQueries.selectAll()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows ->
+                rows.map { row ->
+                    Person(
+                        id = row.id,
+                        displayName = row.displayName,
+                        birthday = Birthday(
+                            calendar = CalendarKind.valueOf(row.birthdayCalendar),
+                            month = row.birthdayMonth.toInt(),
+                            day = row.birthdayDay.toInt(),
+                            isLeapMonth = row.birthdayIsLeapMonth == 1L,
+                            lunarLeapPolicy = LunarLeapPolicy.valueOf(row.lunarLeapPolicy),
+                            february29Policy = February29Policy.valueOf(row.february29Policy),
+                        ),
+                        birthYear = row.birthYear?.toInt(),
+                        fullName = row.fullName,
+                        nickname = row.nickname,
+                        phone = row.phone,
+                        email = row.email,
+                        socialHandle = row.socialHandle,
+                        notes = row.notes,
+                        extraFields = json.decodeFromString(row.extraFieldsJson),
+                        avatarPath = row.avatarPath,
+                        circleIds = database.circleQueries
+                            .selectCircleIdsForPerson(row.id)
+                            .executeAsList()
+                            .toSet(),
+                    )
+                }
+            }
+
+    override suspend fun savePerson(person: Person) {
+        database.transaction {
+            database.personQueries.upsertPerson(
+                person.id,
+                person.displayName,
+                person.birthday.calendar.name,
+                person.birthday.month.toLong(),
+                person.birthday.day.toLong(),
+                if (person.birthday.isLeapMonth) 1L else 0L,
+                person.birthday.lunarLeapPolicy.name,
+                person.birthday.february29Policy.name,
+                person.birthYear?.toLong(),
+                person.fullName,
+                person.nickname,
+                person.phone,
+                person.email,
+                person.socialHandle,
+                person.notes,
+                json.encodeToString(person.extraFields),
+                person.avatarPath,
+            )
+            database.circleQueries.deletePersonCircleMemberships(person.id)
+            person.circleIds.forEach { circleId ->
+                database.circleQueries.insertPersonCircleMembership(person.id, circleId)
+            }
+        }
+    }
+
+    override suspend fun deletePerson(personId: String) {
+        database.transaction {
+            database.circleQueries.deletePersonCircleMemberships(personId)
+            database.personQueries.deletePerson(personId)
+        }
+    }
+
+    override fun observeCircles(): Flow<List<Circle>> =
+        database.circleQueries.selectAllCircles()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows ->
+                rows.map { Circle(id = it.id, name = it.name, colorArgb = it.colorArgb) }
+            }
+
+    override suspend fun saveCircle(circle: Circle) {
+        database.circleQueries.upsertCircle(
+            circle.id,
+            circle.name,
+            circle.colorArgb,
+        )
+    }
+
+    override suspend fun deleteCircle(circleId: String) {
+        database.transaction {
+            database.circleQueries.deleteCircleMemberships(circleId)
+            database.circleQueries.deleteCircle(circleId)
+        }
+    }
+
+    override fun observePreferences(): Flow<AppPreferences> =
+        database.preferenceQueries.selectAllPreferences()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows ->
+                rows.associate { it.preferenceKey to it.preferenceJson }
+                    .getOrDefault("app", null)
+                    ?.let { json.decodeFromString<AppPreferences>(it) }
+                    ?: AppPreferences()
+            }
+
+    override suspend fun savePreferences(preferences: AppPreferences) {
+        database.preferenceQueries.upsertPreference(
+            "app",
+            json.encodeToString(preferences),
+        )
+    }
+}
