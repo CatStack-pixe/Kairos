@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.infinity.kairos.domain.model.PlannedReminder
+import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.platform.ReminderScheduler
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -40,7 +42,7 @@ class AndroidReminderScheduler(
         AndroidNotificationSurface.adapter = surfaceAdapter
     }
 
-    override fun sync(reminders: List<PlannedReminder>): com.infinity.kairos.domain.model.ReminderSyncResult {
+    override fun sync(reminders: List<PlannedReminder>): ReminderSyncResult {
         requestNotificationPermissionIfNeeded()
         preferences.edit().putString(PLANNED_REMINDERS_KEY, encode(reminders)).apply()
         val oldIds = preferences.getStringSet(SCHEDULED_IDS_KEY, emptySet()).orEmpty()
@@ -67,7 +69,7 @@ class AndroidReminderScheduler(
             scheduledIds += reminder.id
         }
         preferences.edit().putStringSet(SCHEDULED_IDS_KEY, scheduledIds).apply()
-        return com.infinity.kairos.domain.model.ReminderSyncResult(
+        return ReminderSyncResult(
             scheduledCount = scheduledIds.size,
             notScheduledCount = reminders.size - scheduledIds.size,
         )
