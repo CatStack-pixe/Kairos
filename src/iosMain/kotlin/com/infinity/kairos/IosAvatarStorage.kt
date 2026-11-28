@@ -1,55 +1,36 @@
 package com.infinity.kairos
 
 import com.infinity.kairos.domain.platform.AvatarStorage
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
-import platform.Foundation.NSData
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSSearchPathDirectory
-import platform.Foundation.NSSearchPathDomainMask
-import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import io.github.vinceglb.filekit.FileKit
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.delete
+import io.github.vinceglb.filekit.div
+import io.github.vinceglb.filekit.filesDir
+import io.github.vinceglb.filekit.path
+import io.github.vinceglb.filekit.readBytes
+import io.github.vinceglb.filekit.write
+import kotlin.random.Random
+import kotlin.time.Clock
 
 class IosAvatarStorage : AvatarStorage {
-    private val manager = NSFileManager.defaultManager
-    private val documentDirectory = NSSearchPathForDirectoriesInDomains(
-        NSSearchPathDirectory.NSDocumentDirectory,
-        NSSearchPathDomainMask.NSUserDomainMask,
-        true,
-    ).first() as String
-    private val root = "$documentDirectory/Kairos/avatars"
-
-    init {
-        manager.createDirectoryAtPath(
-            root,
-            withIntermediateDirectories = true,
-            attributes = null,
-            error = null,
-        )
-    }
+    private val root = FileKit.filesDir
+    private val rootPath = root.path.trimEnd('/') + "/"
 
     override suspend fun read(path: String): ByteArray? {
-        if (!path.startsWith("$root/")) return null
-        val data = manager.contentsAtPath(path) ?: return null
-        val bytes = ByteArray(data.length.toInt())
-        if (bytes.isEmpty()) return bytes
-        bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
-        return bytes
+        if (!path.startsWith(rootPath)) return null
+        return runCatching { PlatformFile(path).readBytes() }.getOrNull()
     }
 
     override suspend fun write(personId: String, data: ByteArray): String {
-        val path = "$root/${personId.hashCode().toUInt().toString(16)}.img"
-        val nativeData = if (data.isEmpty()) {
-            NSData()
-        } else {
-            data.usePinned { NSData.create(bytes = it.addressOf(0), length = data.size.toULong()) }
-        }
-        nativeData.writeToFile(path, atomically = true)
-        return path
+        val suffix = Random.nextInt().toUInt().toString(16)
+        val file = root / "kairos-avatar-${personId.hashCode().toUInt()}-${Clock.System.now().toEpochMilliseconds()}-$suffix.img"
+        file.write(data)
+        return file.path
     }
 
     override suspend fun delete(path: String) {
-        if (path.startsWith("$root/")) {
-            manager.removeItemAtPath(path, error = null)
+        if (path.startsWith(rootPath)) {
+            PlatformFile(path).delete(mustExist = false)
         }
     }
 }

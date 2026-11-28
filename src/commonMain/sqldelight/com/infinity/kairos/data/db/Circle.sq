@@ -36,3 +36,9 @@ DELETE FROM PersonCircle WHERE person_id = ?;
 insertPersonCircleMembership:
 INSERT OR IGNORE INTO PersonCircle (person_id, circle_id)
 VALUES (?, ?);
+
+deleteAllPersonCircleMemberships:
+DELETE FROM PersonCircle;
+
+deleteAllCircles:
+DELETE FROM Circle;

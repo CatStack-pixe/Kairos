@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.LunarLeapPolicy
+import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.model.ThemeMode
 import com.infinity.kairos.domain.model.ThemePreset
 import com.infinity.kairos.domain.platform.BackupFileGateway
@@ -47,6 +48,7 @@ private val reminderOffsets = listOf(0, 1, 3, 7, 14, 30)
 fun SettingsScreen(
     preferences: AppPreferences,
     backupFileGateway: BackupFileGateway,
+    reminderSyncResult: ReminderSyncResult,
     onPreferencesChanged: (AppPreferences) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -184,6 +186,14 @@ fun SettingsScreen(
             },
         )
         if (reminders.enabled) {
+            if (reminderSyncResult.notScheduledCount > 0) {
+                Text(
+                    "${reminderSyncResult.notScheduledCount} 条提醒未能加入系统通知队列",
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Text(
                 "提醒时间",
                 modifier = Modifier.padding(horizontal = 16.dp),

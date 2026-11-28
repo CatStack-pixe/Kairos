@@ -12,7 +12,8 @@ class AndroidAvatarStorage(context: Context) : AvatarStorage {
         safeFile(path)?.takeIf(File::isFile)?.readBytes()
 
     override suspend fun write(personId: String, data: ByteArray): String {
-        val file = File(root, "${personId.hashCode().toUInt().toString(16)}.img")
+        val fileName = "${personId.hashCode().toUInt().toString(16)}-${System.nanoTime()}.img"
+        val file = File(root, fileName)
         file.writeBytes(data)
         return file.canonicalPath
     }

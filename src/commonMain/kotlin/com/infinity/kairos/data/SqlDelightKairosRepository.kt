@@ -62,30 +62,32 @@ class SqlDelightKairosRepository(
             }
 
     override suspend fun savePerson(person: Person) {
-        database.transaction {
-            database.personQueries.upsertPerson(
-                person.id,
-                person.displayName,
-                person.birthday.calendar.name,
-                person.birthday.month.toLong(),
-                person.birthday.day.toLong(),
-                if (person.birthday.isLeapMonth) 1L else 0L,
-                person.birthday.lunarLeapPolicy.name,
-                person.birthday.february29Policy.name,
-                person.birthYear?.toLong(),
-                person.fullName,
-                person.nickname,
-                person.phone,
-                person.email,
-                person.socialHandle,
-                person.notes,
-                json.encodeToString(person.extraFields),
-                person.avatarPath,
-            )
-            database.circleQueries.deletePersonCircleMemberships(person.id)
-            person.circleIds.forEach { circleId ->
-                database.circleQueries.insertPersonCircleMembership(person.id, circleId)
-            }
+        database.transaction { savePersonQueries(person) }
+    }
+
+    private fun savePersonQueries(person: Person) {
+        database.personQueries.upsertPerson(
+            person.id,
+            person.displayName,
+            person.birthday.calendar.name,
+            person.birthday.month.toLong(),
+            person.birthday.day.toLong(),
+            if (person.birthday.isLeapMonth) 1L else 0L,
+            person.birthday.lunarLeapPolicy.name,
+            person.birthday.february29Policy.name,
+            person.birthYear?.toLong(),
+            person.fullName,
+            person.nickname,
+            person.phone,
+            person.email,
+            person.socialHandle,
+            person.notes,
+            json.encodeToString(person.extraFields),
+            person.avatarPath,
+        )
+        database.circleQueries.deletePersonCircleMemberships(person.id)
+        person.circleIds.forEach { circleId ->
+            database.circleQueries.insertPersonCircleMembership(person.id, circleId)
         }
     }
 
@@ -105,11 +107,11 @@ class SqlDelightKairosRepository(
             }
 
     override suspend fun saveCircle(circle: Circle) {
-        database.circleQueries.upsertCircle(
-            circle.id,
-            circle.name,
-            circle.colorArgb,
-        )
+        saveCircleQuery(circle)
+    }
+
+    private fun saveCircleQuery(circle: Circle) {
+        database.circleQueries.upsertCircle(circle.id, circle.name, circle.colorArgb)
     }
 
     override suspend fun deleteCircle(circleId: String) {
@@ -124,16 +126,35 @@ class SqlDelightKairosRepository(
             .asFlow()
             .mapToList(dispatcher)
             .map { rows ->
-                rows.associate { it.preferenceKey to it.preferenceJson }
-                    .getOrDefault("app", null)
+                val preferences = rows.associate { it.preferenceKey to it.preferenceJson }
+                preferences["app"]
                     ?.let { json.decodeFromString<AppPreferences>(it) }
                     ?: AppPreferences()
             }
 
     override suspend fun savePreferences(preferences: AppPreferences) {
-        database.preferenceQueries.upsertPreference(
-            "app",
-            json.encodeToString(preferences),
-        )
+        savePreferencesQuery(preferences)
+    }
+
+    private fun savePreferencesQuery(preferences: AppPreferences) {
+        database.preferenceQueries.upsertPreference("app", json.encodeToString(preferences))
+    }
+
+    override suspend fun restoreSnapshot(
+        people: List<Person>,
+        circles: List<Circle>,
+        preferences: AppPreferences,
+        replaceExisting: Boolean,
+    ) {
+        database.transaction {
+            if (replaceExisting) {
+                database.circleQueries.deleteAllPersonCircleMemberships()
+                database.personQueries.deleteAllPeople()
+                database.circleQueries.deleteAllCircles()
+            }
+            circles.forEach(::saveCircleQuery)
+            people.forEach(::savePersonQueries)
+            savePreferencesQuery(preferences)
+        }
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import com.infinity.kairos.calendar.ReminderPlanner
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.Person
+import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.platform.BackupFileGateway
 import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.domain.platform.ReminderScheduler
@@ -71,11 +72,12 @@ fun KairosApp(
     var selectedCircleId by remember { mutableStateOf<String?>(null) }
     var editorPerson by remember { mutableStateOf<Person?>(null) }
     var isEditorOpen by remember { mutableStateOf(false) }
+    var reminderSyncResult by remember { mutableStateOf(ReminderSyncResult()) }
     val plannedReminders = remember(people, preferences.reminders, today) {
         ReminderPlanner.plan(people, preferences.reminders, today)
     }
     LaunchedEffect(plannedReminders) {
-        reminderScheduler.sync(plannedReminders)
+        reminderSyncResult = reminderScheduler.sync(plannedReminders)
     }
 
     KairosTheme(settings = preferences.appearance) {
@@ -147,6 +149,7 @@ fun KairosApp(
                 Destination.SETTINGS -> SettingsScreen(
                     preferences = preferences,
                     backupFileGateway = backupFileGateway,
+                    reminderSyncResult = reminderSyncResult,
                     onPreferencesChanged = { updated ->
                         scope.launch { repository.savePreferences(updated) }
                     },

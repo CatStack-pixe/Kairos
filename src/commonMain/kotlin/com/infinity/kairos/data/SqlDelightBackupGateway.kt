@@ -44,32 +44,44 @@ class SqlDelightBackupGateway(
     override suspend fun importJson(jsonText: String, replaceExisting: Boolean) {
         val backup = json.decodeFromString<KairosBackup>(jsonText)
         val existingPeople = repository.observePeople().first()
-        val existingCircles = repository.observeCircles().first()
         val existingPeopleById = existingPeople.associateBy(Person::id)
         val decodedAvatars = backup.avatarBase64ByPersonId.mapValues { (_, encoded) ->
             Base64.decode(encoded)
         }
+        val stagedAvatarPaths = mutableListOf<String>()
 
-        if (replaceExisting) {
-            existingPeople.forEach { person ->
-                person.avatarPath?.let { avatarStorage.delete(it) }
-                repository.deletePerson(person.id)
+        try {
+            val restoredPeople = backup.people.map { person ->
+                val avatarPath = when {
+                    decodedAvatars.containsKey(person.id) -> {
+                        avatarStorage.write(person.id, decodedAvatars.getValue(person.id))
+                            .also(stagedAvatarPaths::add)
+                    }
+                    !replaceExisting -> existingPeopleById[person.id]?.avatarPath
+                    else -> null
+                }
+                person.copy(avatarPath = avatarPath)
             }
-            existingCircles.forEach { repository.deleteCircle(it.id) }
+
+            repository.restoreSnapshot(
+                people = restoredPeople,
+                circles = backup.circles,
+                preferences = backup.preferences,
+                replaceExisting = replaceExisting,
+            )
+        } catch (failure: Throwable) {
+            stagedAvatarPaths.forEach { path -> runCatching { avatarStorage.delete(path) } }
+            throw failure
         }
 
-        val restoredPeople = backup.people.map { person ->
-            val avatarPath = when {
-                decodedAvatars[person.id] != null ->
-                    avatarStorage.write(person.id, decodedAvatars.getValue(person.id))
-                !replaceExisting -> existingPeopleById[person.id]?.avatarPath ?: person.avatarPath
-                else -> null
-            }
-            person.copy(avatarPath = avatarPath)
+        val replacedAvatarPaths = existingPeople.mapNotNull { existing ->
+            val incoming = backup.people.firstOrNull { it.id == existing.id }
+            val avatarChanged = replaceExisting || (incoming != null && incoming.id in decodedAvatars)
+            existing.avatarPath.takeIf { avatarChanged }
         }
-
-        backup.circles.forEach { repository.saveCircle(it) }
-        restoredPeople.forEach { repository.savePerson(it) }
-        repository.savePreferences(backup.preferences)
+        replacedAvatarPaths
+            .filterNot { it in stagedAvatarPaths }
+            .distinct()
+            .forEach { path -> runCatching { avatarStorage.delete(path) } }
     }
 }

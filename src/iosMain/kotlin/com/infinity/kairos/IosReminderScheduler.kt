@@ -1,6 +1,7 @@
 package com.infinity.kairos
 
 import com.infinity.kairos.domain.model.PlannedReminder
+import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.platform.ReminderScheduler
 import platform.Foundation.NSDateComponents
 import platform.UserNotifications.UNAuthorizationOptionAlert
@@ -14,7 +15,7 @@ import platform.UserNotifications.UNUserNotificationCenter
 class IosReminderScheduler : ReminderScheduler {
     private val center = UNUserNotificationCenter.currentNotificationCenter()
 
-    override fun sync(reminders: List<PlannedReminder>) {
+    override fun sync(reminders: List<PlannedReminder>): ReminderSyncResult {
         center.removeAllPendingNotificationRequests()
         center.requestAuthorizationWithOptions(
             UNAuthorizationOptionAlert or UNAuthorizationOptionSound,
@@ -39,6 +40,10 @@ class IosReminderScheduler : ReminderScheduler {
                 .requestWithIdentifier(reminder.id, content, trigger)
             center.addNotificationRequest(request, withCompletionHandler = {})
         }
+        return ReminderSyncResult(
+            scheduledCount = reminders.size.coerceAtMost(MAX_PENDING_REQUESTS),
+            notScheduledCount = (reminders.size - MAX_PENDING_REQUESTS).coerceAtLeast(0),
+        )
     }
 
     private companion object {

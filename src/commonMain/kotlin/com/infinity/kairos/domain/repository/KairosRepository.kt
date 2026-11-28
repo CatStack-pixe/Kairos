@@ -14,4 +14,10 @@ interface KairosRepository {
     suspend fun deleteCircle(circleId: String)
     fun observePreferences(): Flow<AppPreferences>
     suspend fun savePreferences(preferences: AppPreferences)
+    suspend fun restoreSnapshot(
+        people: List<Person>,
+        circles: List<Circle>,
+        preferences: AppPreferences,
+        replaceExisting: Boolean,
+    )
 }

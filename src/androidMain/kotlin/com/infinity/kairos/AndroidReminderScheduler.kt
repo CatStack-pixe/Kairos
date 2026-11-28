@@ -13,9 +13,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.infinity.kairos.domain.platform.ReminderScheduler
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.time.Clock
 
 interface AndroidNotificationSurfaceAdapter {
@@ -37,8 +40,9 @@ class AndroidReminderScheduler(
         AndroidNotificationSurface.adapter = surfaceAdapter
     }
 
-    override fun sync(reminders: List<PlannedReminder>) {
+    override fun sync(reminders: List<PlannedReminder>): com.infinity.kairos.domain.model.ReminderSyncResult {
         requestNotificationPermissionIfNeeded()
+        preferences.edit().putString(PLANNED_REMINDERS_KEY, encode(reminders)).apply()
         val oldIds = preferences.getStringSet(SCHEDULED_IDS_KEY, emptySet()).orEmpty()
         oldIds.forEach { id ->
             val pendingIntent = pendingIntent(id, createIntent(id, "", ""))
@@ -63,6 +67,10 @@ class AndroidReminderScheduler(
             scheduledIds += reminder.id
         }
         preferences.edit().putStringSet(SCHEDULED_IDS_KEY, scheduledIds).apply()
+        return com.infinity.kairos.domain.model.ReminderSyncResult(
+            scheduledCount = scheduledIds.size,
+            notScheduledCount = reminders.size - scheduledIds.size,
+        )
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -93,13 +101,60 @@ class AndroidReminderScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private companion object {
-        const val PREFS_NAME = "kairos_reminders"
-        const val SCHEDULED_IDS_KEY = "scheduled_ids"
-        const val PERMISSION_REQUESTED_KEY = "permission_requested"
-        const val REQUEST_CODE = 4120
-        const val EXTRA_TITLE = "title"
-        const val EXTRA_BODY = "body"
+    companion object {
+        private const val PREFS_NAME = "kairos_reminders"
+        private const val SCHEDULED_IDS_KEY = "scheduled_ids"
+        private const val PLANNED_REMINDERS_KEY = "planned_reminders"
+        private const val PERMISSION_REQUESTED_KEY = "permission_requested"
+        private const val REQUEST_CODE = 4120
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_BODY = "body"
+
+        internal fun loadStoredPlan(context: Context): List<PlannedReminder> {
+            val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(PLANNED_REMINDERS_KEY, null)
+                ?: return emptyList()
+            return runCatching {
+                val array = JSONArray(stored)
+                List(array.length()) { index ->
+                    val item = array.getJSONObject(index)
+                    PlannedReminder(
+                        id = item.getString("id"),
+                        personId = item.getString("personId"),
+                        title = item.getString("title"),
+                        body = item.getString("body"),
+                        date = LocalDate.parse(item.getString("date")),
+                        hour = item.getInt("hour"),
+                        minute = item.getInt("minute"),
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun encode(reminders: List<PlannedReminder>): String =
+            JSONArray().apply {
+                reminders.forEach { reminder ->
+                    put(
+                        JSONObject()
+                            .put("id", reminder.id)
+                            .put("personId", reminder.personId)
+                            .put("title", reminder.title)
+                            .put("body", reminder.body)
+                            .put("date", reminder.date.toString())
+                            .put("hour", reminder.hour)
+                            .put("minute", reminder.minute),
+                    )
+                }
+            }.toString()
+    }
+}
+
+class ReminderBootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            AndroidReminderScheduler(context)
+                .sync(AndroidReminderScheduler.loadStoredPlan(context))
+        }
     }
 }
 

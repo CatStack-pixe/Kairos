@@ -63,3 +63,6 @@ INSERT OR REPLACE INTO Person (
 
 deletePerson:
 DELETE FROM Person WHERE id = ?;
+
+deleteAllPeople:
+DELETE FROM Person;
