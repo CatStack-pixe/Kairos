@@ -135,9 +135,6 @@ androidComponents {
         ) {
             versionName.set(appVersion.name)
             gitRevision.set(appVersion.gitRevision)
-            outputDirectory.set(
-                layout.buildDirectory.dir("outputs/versioned-apk/${variant.name}"),
-            )
         }
 
         val transformationRequest = variant.artifacts

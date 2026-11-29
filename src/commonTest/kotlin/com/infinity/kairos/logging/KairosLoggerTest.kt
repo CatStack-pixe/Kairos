@@ -33,12 +33,16 @@ class KairosLoggerTest {
     fun errorIncludesStructuredStackFramesWithoutExceptionMessage() {
         KairosLogger.clear()
 
-        KairosLogger.error("PersonRepository", "save failed", IllegalStateException("private value"))
+        val cause = IllegalStateException("private inner value")
+        val error = IllegalArgumentException("private outer value", cause)
+        KairosLogger.error("PersonRepository", "save failed", error)
 
         val entry = KairosLogger.entries.value.single()
         assertEquals(LogLevel.ERROR, entry.level)
         assertTrue(entry.formatted.lineSequence().all { it.startsWith("[${entry.timestamp}][ERROR][PersonRepository] ") })
-        assertTrue("IllegalStateException" in entry.formatted)
-        assertTrue("private value" !in entry.formatted)
+        assertTrue("exception=IllegalArgumentException" in entry.formatted)
+        assertTrue("caused by=IllegalStateException" in entry.formatted)
+        assertTrue("private outer value" !in entry.formatted)
+        assertTrue("private inner value" !in entry.formatted)
     }
 }

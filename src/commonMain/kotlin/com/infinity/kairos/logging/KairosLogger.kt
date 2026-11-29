@@ -49,7 +49,11 @@ object KairosLogger {
 
     fun error(module: String, message: String, cause: Throwable? = null) {
         val exceptionType = cause?.let { " (exception=${it::class.simpleName ?: "Throwable"})" }.orEmpty()
-        val stack = cause?.stackTraceToString()
+        val causeTypes = generateSequence(cause?.cause) { it.cause }
+            .take(8)
+            .map { "caused by=${it::class.simpleName ?: "Throwable"}" }
+            .toList()
+        val stackFrames = cause?.stackTraceToString()
             ?.lineSequence()
             ?.drop(1)
             ?.map(String::trim)
@@ -57,7 +61,7 @@ object KairosLogger {
             ?.take(80)
             ?.toList()
             .orEmpty()
-        write(LogLevel.ERROR, module, message + exceptionType, stack)
+        write(LogLevel.ERROR, module, message + exceptionType, causeTypes + stackFrames)
     }
 
     fun clear() {
