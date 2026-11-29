@@ -28,16 +28,36 @@ File selection and backup documents use native platform pickers through FileKit.
 
 Use JDK 21 and the Gradle wrapper.
 
+The app version is managed in `version.properties`. Bump `versionCode` for each
+release and update `versionName` when changing the release version. Gradle adds
+the current Git short hash to Android's version name and APK filename. A dirty
+worktree adds a `-dirty` suffix; builds without Git metadata use `nogit`.
+
 ```shell
 gradlew.bat jvmTest
 gradlew.bat assembleDebug
+gradlew.bat printAppVersion
 ```
+
+Android APKs are written under `build/outputs/apk/<variant>/` with names such
+as `Kairos-v0.1.0-<short-hash>.apk`. The output directory identifies the
+variant. Supply `-PgitHash=<hash>` when building from a source archive without
+Git metadata.
 
 The Android build requires Android SDK 36. On macOS with Xcode installed, build the iOS simulator framework with:
 
 ```shell
 bash gradlew jvmTest linkDebugFrameworkIosSimulatorArm64
 ```
+
+## Runtime Logs
+
+Open **Settings → 运行日志** to filter by level, copy the visible entries, or
+clear the in-memory buffer. Each line uses
+`[timestamp][level][module] message`. The app keeps the latest 1,000 entries for
+the current process; Android also writes them to Logcat under the `Kairos` tag.
+Person form events record field names and validation/save steps, never entered
+field values.
 
 ## Android Notification Surfaces
 

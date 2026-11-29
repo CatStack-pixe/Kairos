@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,11 +37,13 @@ import com.infinity.kairos.domain.model.February29Policy
 import com.infinity.kairos.domain.model.LunarLeapPolicy
 import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.platform.AvatarStorage
+import com.infinity.kairos.logging.KairosLogger
 import com.infinity.kairos.newPersonId
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -51,11 +54,19 @@ fun PersonEditorDialog(
     defaultLunarLeapPolicy: LunarLeapPolicy,
     avatarStorage: AvatarStorage,
     onDismiss: () -> Unit,
-    onSave: (Person) -> Unit,
-    onDelete: (Person) -> Unit,
+    onSave: suspend (Person) -> Unit,
+    onDelete: suspend (Person) -> Unit,
 ) {
     var name by remember(initialPerson) { mutableStateOf(initialPerson?.displayName.orEmpty()) }
     val personId = remember(initialPerson) { initialPerson?.id ?: newPersonId() }
+    var isSaving by remember(initialPerson) { mutableStateOf(false) }
+    var saveError by remember(initialPerson) { mutableStateOf("") }
+    LaunchedEffect(initialPerson?.id) {
+        KairosLogger.trace(
+            "PersonEditor",
+            "form opened; mode=${if (initialPerson == null) "add" else "edit"}",
+        )
+    }
     var avatarPath by remember(initialPerson) { mutableStateOf(initialPerson?.avatarPath) }
     var avatarName by remember(initialPerson) {
         mutableStateOf(initialPerson?.avatarPath?.substringAfterLast('/')?.substringAfterLast('\\').orEmpty())
@@ -64,15 +75,22 @@ fun PersonEditorDialog(
     val scope = rememberCoroutineScope()
     val avatarPicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
         if (file != null) {
+            KairosLogger.trace("PersonEditor", "avatar selection returned a file")
             scope.launch {
                 runCatching { avatarStorage.write(personId, file.readBytes()) }
                     .onSuccess {
                         avatarPath = it
                         avatarName = file.name
                         avatarError = ""
+                        KairosLogger.info("PersonEditor", "avatar stored")
                     }
-                    .onFailure { avatarError = "头像读取失败，请重试" }
+                    .onFailure {
+                        avatarError = "头像读取失败，请重试"
+                        KairosLogger.error("PersonEditor", "avatar selection failed", it)
+                    }
             }
+        } else {
+            KairosLogger.trace("PersonEditor", "avatar selection cancelled")
         }
     }
     var fullName by remember(initialPerson) { mutableStateOf(initialPerson?.fullName.orEmpty()) }
@@ -125,16 +143,28 @@ fun PersonEditorDialog(
         (birthYear.isBlank() || birthYear.toIntOrNull()?.let { it in 1..9999 } == true)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isSaving) {
+                KairosLogger.trace("PersonEditor", "editor dismissed by system gesture")
+                onDismiss()
+            }
+        },
         title = { Text(if (initialPerson == null) "添加生日" else "编辑生日") },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (saveError.isNotBlank()) {
+                    Text(saveError, color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        saveError = ""
+                        KairosLogger.trace("PersonEditor", "field changed: displayName")
+                    },
                     label = { Text("姓名或昵称") },
                     singleLine = true,
                     modifier = numericInput,
@@ -143,7 +173,13 @@ fun PersonEditorDialog(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Button(onClick = { avatarPicker.launch() }) {
+                    Button(
+                        enabled = !isSaving,
+                        onClick = {
+                            KairosLogger.trace("PersonEditor", "avatar picker launched")
+                            avatarPicker.launch()
+                        },
+                    ) {
                         Icon(Icons.Default.AddAPhoto, contentDescription = null)
                         Text("选择头像", modifier = Modifier.padding(start = 8.dp))
                     }
@@ -161,6 +197,7 @@ fun PersonEditorDialog(
                         FilterChip(
                             selected = calendar == kind,
                             onClick = {
+                                KairosLogger.trace("PersonEditor", "calendar changed: ${kind.name}")
                                 calendar = kind
                                 if (kind == CalendarKind.GREGORIAN) isLeapMonth = false
                             },
@@ -171,21 +208,33 @@ fun PersonEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = month,
-                        onValueChange = { month = it.filter(Char::isDigit).take(2) },
+                        onValueChange = {
+                            month = it.filter(Char::isDigit).take(2)
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: birthdayMonth")
+                        },
                         label = { Text("月") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = day,
-                        onValueChange = { day = it.filter(Char::isDigit).take(2) },
+                        onValueChange = {
+                            day = it.filter(Char::isDigit).take(2)
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: birthdayDay")
+                        },
                         label = { Text("日") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = birthYear,
-                        onValueChange = { birthYear = it.filter(Char::isDigit).take(4) },
+                        onValueChange = {
+                            birthYear = it.filter(Char::isDigit).take(4)
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: birthYear")
+                        },
                         label = { Text("出生年") },
                         placeholder = { Text("选填") },
                         singleLine = true,
@@ -198,7 +247,13 @@ fun PersonEditorDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text("闰月生日")
-                        Switch(checked = isLeapMonth, onCheckedChange = { isLeapMonth = it })
+                        Switch(
+                            checked = isLeapMonth,
+                            onCheckedChange = {
+                                KairosLogger.trace("PersonEditor", "lunar leap-month changed: $it")
+                                isLeapMonth = it
+                            },
+                        )
                     }
                     if (isLeapMonth) {
                         Text("没有对应闰月时")
@@ -206,7 +261,10 @@ fun PersonEditorDialog(
                             LunarLeapPolicy.entries.forEach { policy ->
                                 FilterChip(
                                     selected = leapPolicy == policy,
-                                    onClick = { leapPolicy = policy },
+                                    onClick = {
+                                        KairosLogger.trace("PersonEditor", "lunar leap policy changed")
+                                        leapPolicy = policy
+                                    },
                                     label = {
                                         Text(
                                             if (policy == LunarLeapPolicy.SKIP) "当年跳过"
@@ -224,7 +282,10 @@ fun PersonEditorDialog(
                         February29Policy.entries.forEach { policy ->
                             FilterChip(
                                 selected = february29Policy == policy,
-                                onClick = { february29Policy = policy },
+                                    onClick = {
+                                        KairosLogger.trace("PersonEditor", "February 29 policy changed")
+                                        february29Policy = policy
+                                    },
                                 label = {
                                     Text(if (policy == February29Policy.FEBRUARY_28) "2 月 28 日" else "3 月 1 日")
                                 },
@@ -239,6 +300,7 @@ fun PersonEditorDialog(
                             FilterChip(
                                 selected = circle.id in selectedCircleIds,
                                 onClick = {
+                                    KairosLogger.trace("PersonEditor", "circle membership toggled")
                                     selectedCircleIds = if (circle.id in selectedCircleIds) {
                                         selectedCircleIds - circle.id
                                     } else {
@@ -250,48 +312,80 @@ fun PersonEditorDialog(
                         }
                     }
                 }
-                TextButton(onClick = { showAdditionalInfo = !showAdditionalInfo }) {
+                TextButton(
+                    onClick = {
+                        showAdditionalInfo = !showAdditionalInfo
+                        KairosLogger.trace(
+                            "PersonEditor",
+                            "additional fields ${if (showAdditionalInfo) "expanded" else "collapsed"}",
+                        )
+                    },
+                ) {
                     Text(if (showAdditionalInfo) "收起额外信息" else "额外信息")
                 }
                 if (showAdditionalInfo) {
                     OutlinedTextField(
                         value = fullName,
-                        onValueChange = { fullName = it },
+                        onValueChange = {
+                            fullName = it
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: fullName")
+                        },
                         label = { Text("姓名") },
                         singleLine = true,
                         modifier = numericInput,
                     )
                     OutlinedTextField(
                         value = nickname,
-                        onValueChange = { nickname = it },
+                        onValueChange = {
+                            nickname = it
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: nickname")
+                        },
                         label = { Text("昵称") },
                         singleLine = true,
                         modifier = numericInput,
                     )
                     OutlinedTextField(
                         value = phone,
-                        onValueChange = { phone = it },
+                        onValueChange = {
+                            phone = it
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: phone")
+                        },
                         label = { Text("电话") },
                         singleLine = true,
                         modifier = numericInput,
                     )
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = {
+                            email = it
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: email")
+                        },
                         label = { Text("邮箱") },
                         singleLine = true,
                         modifier = numericInput,
                     )
                     OutlinedTextField(
                         value = social,
-                        onValueChange = { social = it },
+                        onValueChange = {
+                            social = it
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: socialHandle")
+                        },
                         label = { Text("社交账号") },
                         singleLine = true,
                         modifier = numericInput,
                     )
                     OutlinedTextField(
                         value = notes,
-                        onValueChange = { notes = it },
+                        onValueChange = {
+                            notes = it
+                            saveError = ""
+                            KairosLogger.trace("PersonEditor", "field changed: notes")
+                        },
                         label = { Text("备注") },
                         minLines = 3,
                         modifier = numericInput,
@@ -301,18 +395,19 @@ fun PersonEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = valid,
+                enabled = valid && !isSaving,
                 onClick = {
-                    val birthday = Birthday(
-                        calendar = calendar,
-                        month = monthValue!!,
-                        day = dayValue!!,
-                        isLeapMonth = isLeapMonth,
-                        lunarLeapPolicy = leapPolicy,
-                        february29Policy = february29Policy,
-                    )
-                    onSave(
-                        Person(
+                    if (!isSaving) {
+                        KairosLogger.trace("PersonEditor", "save button clicked; form valid=$valid")
+                        val birthday = Birthday(
+                            calendar = calendar,
+                            month = monthValue!!,
+                            day = dayValue!!,
+                            isLeapMonth = isLeapMonth,
+                            lunarLeapPolicy = leapPolicy,
+                            february29Policy = february29Policy,
+                        )
+                        val person = Person(
                             id = personId,
                             displayName = name.trim(),
                             birthday = birthday,
@@ -326,21 +421,68 @@ fun PersonEditorDialog(
                             extraFields = initialPerson?.extraFields.orEmpty(),
                             avatarPath = avatarPath,
                             circleIds = selectedCircleIds,
-                        ),
-                    )
+                        )
+                        isSaving = true
+                        saveError = ""
+                        scope.launch {
+                            try {
+                                onSave(person)
+                                KairosLogger.info("PersonEditor", "save flow finished; closing editor")
+                                onDismiss()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Throwable) {
+                                KairosLogger.error("PersonEditor", "save flow failed", error)
+                                saveError = "保存失败，请查看运行日志后重试"
+                            } finally {
+                                isSaving = false
+                            }
+                        }
+                    }
                 },
             ) {
-                Text("保存")
+                Text(if (isSaving) "保存中…" else "保存")
             }
         },
         dismissButton = {
             Row {
                 if (initialPerson != null) {
-                    TextButton(onClick = { onDelete(initialPerson) }) {
+                    TextButton(
+                        enabled = !isSaving,
+                        onClick = {
+                            if (!isSaving) {
+                                KairosLogger.trace("PersonEditor", "delete button clicked")
+                                isSaving = true
+                                saveError = ""
+                                scope.launch {
+                                    try {
+                                        onDelete(initialPerson)
+                                        KairosLogger.info("PersonEditor", "delete flow finished; closing editor")
+                                        onDismiss()
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Throwable) {
+                                        KairosLogger.error("PersonEditor", "delete flow failed", error)
+                                        saveError = "删除失败，请查看运行日志后重试"
+                                    } finally {
+                                        isSaving = false
+                                    }
+                                }
+                            }
+                        },
+                    ) {
                         Text("删除", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("取消") }
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = {
+                        KairosLogger.trace("PersonEditor", "cancel button clicked")
+                        onDismiss()
+                    },
+                ) {
+                    Text("取消")
+                }
             }
         },
     )
