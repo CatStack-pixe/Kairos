@@ -12,6 +12,7 @@ import com.infinity.kairos.domain.model.February29Policy
 import com.infinity.kairos.domain.model.LunarLeapPolicy
 import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.repository.KairosRepository
+import com.infinity.kairos.logging.KairosLogger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -62,7 +63,14 @@ class SqlDelightKairosRepository(
             }
 
     override suspend fun savePerson(person: Person) {
-        database.transaction { savePersonQueries(person) }
+        KairosLogger.trace("PersonRepository", "save transaction started")
+        try {
+            database.transaction { savePersonQueries(person) }
+            KairosLogger.info("PersonRepository", "save transaction committed")
+        } catch (error: Throwable) {
+            KairosLogger.error("PersonRepository", "save transaction failed", error)
+            throw error
+        }
     }
 
     private fun savePersonQueries(person: Person) {
