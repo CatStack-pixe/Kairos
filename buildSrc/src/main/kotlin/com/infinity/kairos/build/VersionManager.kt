@@ -3,6 +3,7 @@ package com.infinity.kairos.build
 import java.io.File
 import java.util.Properties
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class AppVersion(
     val name: String,
@@ -18,6 +19,8 @@ data class AppVersion(
 }
 
 object VersionManager {
+    private const val MAX_CAPTURED_GIT_OUTPUT = 1_048_576
+
     fun load(projectDir: File, gitHashOverride: String? = null): AppVersion {
         val properties = Properties()
         File(projectDir, "version.properties").inputStream().use(properties::load)
@@ -44,9 +47,14 @@ object VersionManager {
                 ?.takeIf(String::isNotBlank)
                 ?.lowercase()
             ?: "nogit"
+        val workingTreeStatus = if (override == null && gitHash != "nogit") {
+            runGit(projectDir, "status", "--porcelain", "--untracked-files=normal")
+        } else {
+            null
+        }
         val isDirty = override == null &&
             gitHash != "nogit" &&
-            !runGit(projectDir, "status", "--porcelain", "--untracked-files=all").isNullOrBlank()
+            (workingTreeStatus == null || workingTreeStatus.isNotBlank())
 
         return AppVersion(versionName, versionCode, gitHash, isDirty)
     }
@@ -56,12 +64,39 @@ object VersionManager {
             .directory(projectDir)
             .redirectErrorStream(true)
             .start()
+        val output = StringBuilder()
+        val outputReadFailed = AtomicBoolean(false)
+        val outputReader = Thread({
+            try {
+                process.inputStream.bufferedReader().use { reader ->
+                    val buffer = CharArray(8192)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        if (output.length < MAX_CAPTURED_GIT_OUTPUT) {
+                            val remaining = MAX_CAPTURED_GIT_OUTPUT - output.length
+                            output.append(buffer, 0, minOf(count, remaining))
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                outputReadFailed.set(true)
+            }
+        }, "kairos-version-git-output").apply {
+            isDaemon = true
+            start()
+        }
         if (!process.waitFor(5, TimeUnit.SECONDS)) {
             process.destroyForcibly()
+            outputReader.join(5_000)
             null
         } else {
-            val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-            output.takeIf { process.exitValue() == 0 }
+            outputReader.join(5_000)
+            if (outputReader.isAlive || outputReadFailed.get() || process.exitValue() != 0) {
+                null
+            } else {
+                output.toString().trim()
+            }
         }
     } catch (_: Exception) {
         null
