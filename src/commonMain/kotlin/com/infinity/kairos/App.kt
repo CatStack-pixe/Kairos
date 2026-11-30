@@ -32,6 +32,7 @@ import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.platform.BackupFileGateway
 import com.infinity.kairos.domain.platform.AvatarStorage
+import com.infinity.kairos.domain.platform.AvatarRemoteSource
 import com.infinity.kairos.domain.platform.ReminderScheduler
 import com.infinity.kairos.domain.repository.KairosRepository
 import com.infinity.kairos.feature.calendar.CalendarScreen
@@ -66,6 +67,7 @@ fun KairosApp(
     reminderScheduler: ReminderScheduler,
     backupFileGateway: BackupFileGateway,
     avatarStorage: AvatarStorage,
+    avatarRemoteSource: AvatarRemoteSource,
 ) {
     val people by repository.observePeople().collectAsState(initial = emptyList())
     val circles by repository.observeCircles().collectAsState(initial = emptyList())
@@ -226,6 +228,7 @@ fun KairosApp(
                 circles = circles,
                 defaultLunarLeapPolicy = preferences.defaultLunarLeapPolicy,
                 avatarStorage = avatarStorage,
+                avatarRemoteSource = avatarRemoteSource,
                 onDismiss = {
                     KairosLogger.trace("PersonEditor", "editor dismissed")
                     isEditorOpen = false

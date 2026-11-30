@@ -12,12 +12,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.infinity.kairos.calendar.ReminderTriggerPolicy
 import com.infinity.kairos.domain.model.PlannedReminder
 import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.platform.ReminderScheduler
+import com.infinity.kairos.logging.KairosLogger
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.toInstant
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,9 +54,24 @@ class AndroidReminderScheduler(
             if (pendingIntent != null) alarmManager.cancel(pendingIntent)
         }
 
+        val currentIds = reminders.mapTo(mutableSetOf(), PlannedReminder::id)
+        val deliveredIds = preferences.getStringSet(DELIVERED_IDS_KEY, emptySet())
+            .orEmpty()
+            .toSet()
+            .intersect(currentIds)
+        preferences.edit().putStringSet(DELIVERED_IDS_KEY, deliveredIds).apply()
+
         val scheduledIds = mutableSetOf<String>()
-        val now = Clock.System.now().toEpochMilliseconds()
+        var notScheduledCount = 0
+        val now = Clock.System.now()
+        val nowMillis = now.toEpochMilliseconds()
+        val today = now.toLocalDateTime(TimeZone.currentSystemDefault()).date
         reminders.forEach { reminder ->
+            if (reminder.date < today) {
+                KairosLogger.trace("AndroidReminderScheduler", "expired reminder skipped")
+                return@forEach
+            }
+
             val triggerAt = LocalDateTime(
                 reminder.date.year,
                 reminder.date.month,
@@ -61,17 +79,57 @@ class AndroidReminderScheduler(
                 reminder.hour,
                 reminder.minute,
             ).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
-            if (triggerAt <= now) return@forEach
+            if (reminder.id in deliveredIds) {
+                KairosLogger.trace("AndroidReminderScheduler", "already delivered reminder skipped")
+                return@forEach
+            }
+            val scheduledAt = ReminderTriggerPolicy.resolve(
+                triggerAtMillis = triggerAt,
+                nowMillis = nowMillis,
+                isToday = reminder.date == today,
+            ) ?: run {
+                KairosLogger.info(
+                    "AndroidReminderScheduler",
+                    "past reminder skipped",
+                )
+                return@forEach
+            }
+            if (triggerAt <= nowMillis) {
+                KairosLogger.info(
+                    "AndroidReminderScheduler",
+                    "today's reminder time has passed; scheduling catch-up",
+                )
+            }
 
             val intent = createIntent(reminder.id, reminder.title, reminder.body)
-            val pendingIntent = pendingIntent(reminder.id, intent) ?: return@forEach
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-            scheduledIds += reminder.id
+            val pendingIntent = pendingIntent(reminder.id, intent)
+            if (pendingIntent == null) {
+                notScheduledCount += 1
+                KairosLogger.error(
+                    "AndroidReminderScheduler",
+                    "could not create a pending intent",
+                )
+                return@forEach
+            }
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    scheduledAt,
+                    pendingIntent,
+                )
+                scheduledIds += reminder.id
+            } catch (error: SecurityException) {
+                notScheduledCount += 1
+                KairosLogger.error("AndroidReminderScheduler", "alarm scheduling was denied", error)
+            } catch (error: RuntimeException) {
+                notScheduledCount += 1
+                KairosLogger.error("AndroidReminderScheduler", "alarm scheduling failed", error)
+            }
         }
         preferences.edit().putStringSet(SCHEDULED_IDS_KEY, scheduledIds).apply()
         return ReminderSyncResult(
             scheduledCount = scheduledIds.size,
-            notScheduledCount = reminders.size - scheduledIds.size,
+            notScheduledCount = notScheduledCount,
         )
     }
 
@@ -106,11 +164,34 @@ class AndroidReminderScheduler(
     companion object {
         private const val PREFS_NAME = "kairos_reminders"
         private const val SCHEDULED_IDS_KEY = "scheduled_ids"
+        private const val DELIVERED_IDS_KEY = "delivered_ids"
         private const val PLANNED_REMINDERS_KEY = "planned_reminders"
         private const val PERMISSION_REQUESTED_KEY = "permission_requested"
         private const val REQUEST_CODE = 4120
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_BODY = "body"
+
+        internal fun markReminderDelivered(context: Context, reminderId: String) {
+            val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val scheduledIds = preferences.getStringSet(SCHEDULED_IDS_KEY, emptySet())
+                .orEmpty()
+                .toMutableSet()
+                .apply { remove(reminderId) }
+            val deliveredIds = preferences.getStringSet(DELIVERED_IDS_KEY, emptySet())
+                .orEmpty()
+                .toMutableSet()
+                .apply { add(reminderId) }
+            val persisted = preferences.edit()
+                .putStringSet(SCHEDULED_IDS_KEY, scheduledIds)
+                .putStringSet(DELIVERED_IDS_KEY, deliveredIds)
+                .commit()
+            if (!persisted) {
+                KairosLogger.error(
+                    "BirthdayAlarmReceiver",
+                    "could not persist reminder delivery state",
+                )
+            }
+        }
 
         internal fun loadStoredPlan(context: Context): List<PlannedReminder> {
             val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -168,10 +249,15 @@ private object DefaultNotificationSurfaceAdapter : AndroidNotificationSurfaceAda
 
 class BirthdayAlarmReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        KairosLogger.trace("BirthdayAlarmReceiver", "alarm received")
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            KairosLogger.warn(
+                "BirthdayAlarmReceiver",
+                "notification permission missing; notification suppressed",
+            )
             return
         }
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -193,6 +279,10 @@ class BirthdayAlarmReceiver : android.content.BroadcastReceiver() {
         AndroidNotificationSurface.adapter.decorate(builder)
         val notification = builder.build()
         manager.notify(intent.action.hashCode(), notification)
+        intent.action?.let { reminderId ->
+            AndroidReminderScheduler.markReminderDelivered(context, reminderId)
+        }
+        KairosLogger.info("BirthdayAlarmReceiver", "notification posted")
     }
 
     private companion object {

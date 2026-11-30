@@ -1,6 +1,7 @@
 package com.infinity.kairos
 
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
@@ -8,12 +9,23 @@ import com.infinity.kairos.data.SqlDelightKairosRepository
 import com.infinity.kairos.data.SqlDelightBackupGateway
 import com.infinity.kairos.data.db.KairosDatabase
 import com.infinity.kairos.logging.KairosLogger
+import kotlinx.datetime.TimeZone
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidLogSink.install()
         KairosLogger.info("MainActivity", "onCreate start")
+        val appVersion = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "unknown"
+        KairosLogger.info(
+            "Runtime",
+            "device=${Build.MANUFACTURER} ${Build.MODEL}; " +
+                "android=${Build.VERSION.RELEASE} api=${Build.VERSION.SDK_INT}; " +
+                "app=$appVersion; timezone=${TimeZone.currentSystemDefault().id}",
+        )
         try {
             KairosLogger.trace("MainActivity", "opening local database")
             val driver = AndroidSqliteDriver(
@@ -26,12 +38,19 @@ class MainActivity : ComponentActivity() {
             KairosLogger.trace("MainActivity", "repository created")
             val reminderScheduler = AndroidReminderScheduler(this)
             val avatarStorage = AndroidAvatarStorage(this)
+            val avatarRemoteSource = AndroidAvatarRemoteSource()
             val backupGateway = AndroidBackupFileGateway(
                 SqlDelightBackupGateway(repository, avatarStorage),
             )
             KairosLogger.trace("MainActivity", "platform services created")
             setContent {
-                KairosApp(repository, reminderScheduler, backupGateway, avatarStorage)
+                KairosApp(
+                    repository,
+                    reminderScheduler,
+                    backupGateway,
+                    avatarStorage,
+                    avatarRemoteSource,
+                )
             }
             KairosLogger.info("MainActivity", "onCreate completed")
         } catch (error: Throwable) {

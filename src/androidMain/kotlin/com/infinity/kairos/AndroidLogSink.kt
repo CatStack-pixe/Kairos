@@ -12,7 +12,8 @@ internal object AndroidLogSink {
 
     private fun write(entry: LogEntry) {
         val priority = when (entry.level) {
-            LogLevel.TRACE, LogLevel.DEBUG -> Log.DEBUG
+            LogLevel.TRACE -> Log.VERBOSE
+            LogLevel.DEBUG -> Log.DEBUG
             LogLevel.INFO -> Log.INFO
             LogLevel.WARN -> Log.WARN
             LogLevel.ERROR -> Log.ERROR
