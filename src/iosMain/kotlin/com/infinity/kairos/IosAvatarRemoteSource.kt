@@ -46,6 +46,7 @@ class IosAvatarRemoteSource : AvatarRemoteSource {
 
             val configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration().apply {
                 timeoutIntervalForRequest = REQUEST_TIMEOUT_SECONDS
+                timeoutIntervalForResource = RESOURCE_TIMEOUT_SECONDS
             }
             val delegate = BoundedAvatarDownloadDelegate(continuation)
             val session = NSURLSession.sessionWithConfiguration(configuration, delegate, null)
@@ -159,6 +160,7 @@ class IosAvatarRemoteSource : AvatarRemoteSource {
     private companion object {
         const val MAX_AVATAR_BYTES = 4 * 1024 * 1024
         const val REQUEST_TIMEOUT_SECONDS = 15.0
+        const val RESOURCE_TIMEOUT_SECONDS = 30.0
 
         fun isQlogoHttpsUrl(url: NSURL?): Boolean {
             if (!url?.scheme.equals("https", ignoreCase = true)) return false

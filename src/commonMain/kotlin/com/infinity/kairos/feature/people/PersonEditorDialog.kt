@@ -83,10 +83,11 @@ fun PersonEditorDialog(
     }
     var avatarError by remember { mutableStateOf("") }
     var isAvatarFetching by remember(initialPerson) { mutableStateOf(false) }
+    var isAvatarImporting by remember(initialPerson) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun fetchAvatar(source: String, fetch: suspend () -> ByteArray) {
-        if (isSaving || isAvatarFetching) return
+        if (isSaving || isAvatarFetching || isAvatarImporting) return
         isAvatarFetching = true
         avatarError = ""
         KairosLogger.trace("PersonEditor", "remote avatar fetch started; source=$source")
@@ -112,22 +113,23 @@ fun PersonEditorDialog(
         if (file != null) {
             KairosLogger.trace("PersonEditor", "avatar selection returned a file")
             scope.launch {
-                runCatching {
+                try {
                     val storedPath = avatarStorage.write(personId, file.readBytes())
-                    storedPath to file.name
+                    avatarPath = storedPath
+                    avatarName = file.name
+                    avatarError = ""
+                    KairosLogger.info("PersonEditor", "avatar stored")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    avatarError = "头像读取失败，请重试"
+                    KairosLogger.error("PersonEditor", "avatar selection failed", error)
+                } finally {
+                    isAvatarImporting = false
                 }
-                    .onSuccess {
-                        avatarPath = it.first
-                        avatarName = it.second
-                        avatarError = ""
-                        KairosLogger.info("PersonEditor", "avatar stored")
-                    }
-                    .onFailure {
-                        avatarError = "头像读取失败，请重试"
-                        KairosLogger.error("PersonEditor", "avatar selection failed", it)
-                    }
             }
         } else {
+            isAvatarImporting = false
             KairosLogger.trace("PersonEditor", "avatar selection cancelled")
         }
     }
@@ -212,9 +214,10 @@ fun PersonEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Button(
-                        enabled = !isSaving && !isAvatarFetching,
+                        enabled = !isSaving && !isAvatarFetching && !isAvatarImporting,
                         onClick = {
                             KairosLogger.trace("PersonEditor", "avatar picker launched")
+                            isAvatarImporting = true
                             avatarPicker.launch()
                         },
                     ) {
@@ -244,7 +247,7 @@ fun PersonEditorDialog(
                     )
                     Button(
                         enabled = AvatarRemoteAddress.isValidQqNumber(qqNumber) &&
-                            !isSaving && !isAvatarFetching,
+                            !isSaving && !isAvatarFetching && !isAvatarImporting,
                         onClick = {
                             fetchAvatar("QQ") {
                                 avatarRemoteSource.fetchQqAvatar(qqNumber)
@@ -279,7 +282,7 @@ fun PersonEditorDialog(
                     )
                     Button(
                         enabled = AvatarRemoteAddress.isAllowedWechatAvatarUrl(wechatAvatarUrl) &&
-                            !isSaving && !isAvatarFetching,
+                            !isSaving && !isAvatarFetching && !isAvatarImporting,
                         onClick = {
                             fetchAvatar("WeChat") {
                                 avatarRemoteSource.fetchWechatAvatar(wechatAvatarUrl)
@@ -495,9 +498,9 @@ fun PersonEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = valid && !isSaving && !isAvatarFetching,
+                enabled = valid && !isSaving && !isAvatarFetching && !isAvatarImporting,
                 onClick = {
-                    if (!isSaving && !isAvatarFetching) {
+                    if (!isSaving && !isAvatarFetching && !isAvatarImporting) {
                         KairosLogger.trace("PersonEditor", "save button clicked; form valid=$valid")
                         val birthday = Birthday(
                             calendar = calendar,

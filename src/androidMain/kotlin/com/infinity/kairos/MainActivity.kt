@@ -12,6 +12,8 @@ import com.infinity.kairos.logging.KairosLogger
 import kotlinx.datetime.TimeZone
 
 class MainActivity : ComponentActivity() {
+    private var reminderScheduler: AndroidReminderScheduler? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidLogSink.install()
@@ -36,7 +38,8 @@ class MainActivity : ComponentActivity() {
             KairosLogger.info("MainActivity", "local database opened")
             val repository = SqlDelightKairosRepository(driver)
             KairosLogger.trace("MainActivity", "repository created")
-            val reminderScheduler = AndroidReminderScheduler(this)
+            val scheduler = AndroidReminderScheduler(this)
+            reminderScheduler = scheduler
             val avatarStorage = AndroidAvatarStorage(this)
             val avatarRemoteSource = AndroidAvatarRemoteSource()
             val backupGateway = AndroidBackupFileGateway(
@@ -46,7 +49,7 @@ class MainActivity : ComponentActivity() {
             setContent {
                 KairosApp(
                     repository,
-                    reminderScheduler,
+                    scheduler,
                     backupGateway,
                     avatarStorage,
                     avatarRemoteSource,
@@ -67,6 +70,20 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         KairosLogger.trace("MainActivity", "onResume")
+        reminderScheduler?.sync(AndroidReminderScheduler.loadStoredPlan(this))
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AndroidReminderScheduler.NOTIFICATION_PERMISSION_REQUEST_CODE) {
+            KairosLogger.info("MainActivity", "notification permission result received")
+            reminderScheduler?.sync(AndroidReminderScheduler.loadStoredPlan(this))
+        }
     }
 
     override fun onPause() {

@@ -66,6 +66,16 @@ class AndroidReminderScheduler(
         val now = Clock.System.now()
         val nowMillis = now.toEpochMilliseconds()
         val today = now.toLocalDateTime(TimeZone.currentSystemDefault()).date
+        if (!hasNotificationPermission()) {
+            preferences.edit().putStringSet(SCHEDULED_IDS_KEY, emptySet()).apply()
+            notScheduledCount = reminders.count { it.date >= today }
+            KairosLogger.warn(
+                "AndroidReminderScheduler",
+                "notification permission missing; reminders not scheduled=$notScheduledCount",
+            )
+            return ReminderSyncResult(notScheduledCount = notScheduledCount)
+        }
+
         reminders.forEach { reminder ->
             if (reminder.date < today) {
                 KairosLogger.trace("AndroidReminderScheduler", "expired reminder skipped")
@@ -143,9 +153,17 @@ class AndroidReminderScheduler(
         val asked = preferences.getBoolean(PERMISSION_REQUESTED_KEY, false)
         if (!asked && context is Activity) {
             preferences.edit().putBoolean(PERMISSION_REQUESTED_KEY, true).apply()
-            context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE)
+            context.requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                NOTIFICATION_PERMISSION_REQUEST_CODE,
+            )
         }
     }
+
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun createIntent(id: String, title: String, body: String): Intent =
         Intent(context, BirthdayAlarmReceiver::class.java)
@@ -167,7 +185,7 @@ class AndroidReminderScheduler(
         private const val DELIVERED_IDS_KEY = "delivered_ids"
         private const val PLANNED_REMINDERS_KEY = "planned_reminders"
         private const val PERMISSION_REQUESTED_KEY = "permission_requested"
-        private const val REQUEST_CODE = 4120
+        internal const val NOTIFICATION_PERMISSION_REQUEST_CODE = 4120
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_BODY = "body"
 
@@ -264,6 +282,24 @@ class BirthdayAlarmReceiver : android.content.BroadcastReceiver() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "生日提醒", NotificationManager.IMPORTANCE_DEFAULT),
         )
+        if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) {
+            KairosLogger.warn(
+                "BirthdayAlarmReceiver",
+                "app notifications are disabled; notification suppressed",
+            )
+            return
+        }
+        if (
+            Build.VERSION.SDK_INT >= 26 &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance ==
+            NotificationManager.IMPORTANCE_NONE
+        ) {
+            KairosLogger.warn(
+                "BirthdayAlarmReceiver",
+                "notification channel is disabled; notification suppressed",
+            )
+            return
+        }
         val contentIntent = PendingIntent.getActivity(
             context,
             0,
@@ -278,7 +314,16 @@ class BirthdayAlarmReceiver : android.content.BroadcastReceiver() {
             .setAutoCancel(true)
         AndroidNotificationSurface.adapter.decorate(builder)
         val notification = builder.build()
-        manager.notify(intent.action.hashCode(), notification)
+        try {
+            manager.notify(intent.action.hashCode(), notification)
+        } catch (error: SecurityException) {
+            KairosLogger.error(
+                "BirthdayAlarmReceiver",
+                "notification permission changed before posting",
+                error,
+            )
+            return
+        }
         intent.action?.let { reminderId ->
             AndroidReminderScheduler.markReminderDelivered(context, reminderId)
         }
