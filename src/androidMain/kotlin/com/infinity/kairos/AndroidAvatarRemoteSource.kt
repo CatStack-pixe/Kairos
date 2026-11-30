@@ -5,11 +5,13 @@ import com.infinity.kairos.domain.platform.AvatarRemoteSource
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -30,7 +32,15 @@ class AndroidAvatarRemoteSource : AvatarRemoteSource {
     private suspend fun fetchImage(address: String): ByteArray =
         suspendCancellableCoroutine { continuation ->
             val activeConnection = AtomicReference<HttpsURLConnection?>()
+            val timeoutTask = DOWNLOAD_TIMEOUT_EXECUTOR.schedule(
+                {
+                    continuation.cancel(CancellationException("Avatar download timed out"))
+                },
+                DOWNLOAD_TIMEOUT_MS,
+                TimeUnit.MILLISECONDS,
+            )
             continuation.invokeOnCancellation {
+                timeoutTask.cancel(false)
                 activeConnection.getAndSet(null)?.disconnect()
             }
             Dispatchers.IO.dispatch(continuation.context) {
@@ -42,6 +52,8 @@ class AndroidAvatarRemoteSource : AvatarRemoteSource {
                     }
                 } catch (error: Throwable) {
                     if (continuation.isActive) continuation.resumeWithException(error)
+                } finally {
+                    timeoutTask.cancel(false)
                 }
             }
         }
@@ -143,9 +155,13 @@ class AndroidAvatarRemoteSource : AvatarRemoteSource {
     }
 
     private companion object {
+        val DOWNLOAD_TIMEOUT_EXECUTOR = Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "KairosAvatarDeadline").apply { isDaemon = true }
+        }
         const val CONNECT_TIMEOUT_MS = 10_000
         const val READ_TIMEOUT_MS = 10_000
-        const val DOWNLOAD_TIMEOUT_NANOS = 30_000_000_000L
+        const val DOWNLOAD_TIMEOUT_MS = 30_000L
+        const val DOWNLOAD_TIMEOUT_NANOS = DOWNLOAD_TIMEOUT_MS * 1_000_000L
         const val MAX_REDIRECTS = 3
         const val MAX_AVATAR_BYTES = 4 * 1024 * 1024
     }
