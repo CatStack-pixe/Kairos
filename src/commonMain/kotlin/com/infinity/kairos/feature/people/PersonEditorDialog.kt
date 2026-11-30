@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.infinity.kairos.domain.model.Birthday
 import com.infinity.kairos.domain.model.CalendarKind
@@ -36,6 +41,8 @@ import com.infinity.kairos.domain.model.Circle
 import com.infinity.kairos.domain.model.February29Policy
 import com.infinity.kairos.domain.model.LunarLeapPolicy
 import com.infinity.kairos.domain.model.Person
+import com.infinity.kairos.domain.platform.AvatarRemoteAddress
+import com.infinity.kairos.domain.platform.AvatarRemoteSource
 import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.logging.KairosLogger
 import com.infinity.kairos.newPersonId
@@ -53,6 +60,7 @@ fun PersonEditorDialog(
     circles: List<Circle>,
     defaultLunarLeapPolicy: LunarLeapPolicy,
     avatarStorage: AvatarStorage,
+    avatarRemoteSource: AvatarRemoteSource,
     onDismiss: () -> Unit,
     onSave: suspend (Person) -> Unit,
     onDelete: suspend (Person) -> Unit,
@@ -68,28 +76,60 @@ fun PersonEditorDialog(
         )
     }
     var avatarPath by remember(initialPerson) { mutableStateOf(initialPerson?.avatarPath) }
+    var qqNumber by remember(initialPerson) { mutableStateOf("") }
+    var wechatAvatarUrl by remember(initialPerson) { mutableStateOf("") }
     var avatarName by remember(initialPerson) {
         mutableStateOf(initialPerson?.avatarPath?.substringAfterLast('/')?.substringAfterLast('\\').orEmpty())
     }
     var avatarError by remember { mutableStateOf("") }
+    var isAvatarFetching by remember(initialPerson) { mutableStateOf(false) }
+    var isAvatarImporting by remember(initialPerson) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    fun fetchAvatar(source: String, fetch: suspend () -> ByteArray) {
+        if (isSaving || isAvatarFetching || isAvatarImporting) return
+        isAvatarFetching = true
+        avatarError = ""
+        KairosLogger.trace("PersonEditor", "remote avatar fetch started; source=$source")
+        scope.launch {
+            try {
+                val bytes = fetch()
+                val storedPath = avatarStorage.write(personId, bytes)
+                avatarPath = storedPath
+                avatarName = if (source == "QQ") "QQ 头像" else "微信头像"
+                KairosLogger.info("PersonEditor", "remote avatar fetched and stored; source=$source")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                avatarError = "获取头像失败，请检查账号或网络后重试"
+                KairosLogger.error("PersonEditor", "remote avatar fetch failed; source=$source", error)
+            } finally {
+                isAvatarFetching = false
+            }
+        }
+    }
+
     val avatarPicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
         if (file != null) {
             KairosLogger.trace("PersonEditor", "avatar selection returned a file")
             scope.launch {
-                runCatching { avatarStorage.write(personId, file.readBytes()) }
-                    .onSuccess {
-                        avatarPath = it
-                        avatarName = file.name
-                        avatarError = ""
-                        KairosLogger.info("PersonEditor", "avatar stored")
-                    }
-                    .onFailure {
-                        avatarError = "头像读取失败，请重试"
-                        KairosLogger.error("PersonEditor", "avatar selection failed", it)
-                    }
+                try {
+                    val storedPath = avatarStorage.write(personId, file.readBytes())
+                    avatarPath = storedPath
+                    avatarName = file.name
+                    avatarError = ""
+                    KairosLogger.info("PersonEditor", "avatar stored")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    avatarError = "头像读取失败，请重试"
+                    KairosLogger.error("PersonEditor", "avatar selection failed", error)
+                } finally {
+                    isAvatarImporting = false
+                }
             }
         } else {
+            isAvatarImporting = false
             KairosLogger.trace("PersonEditor", "avatar selection cancelled")
         }
     }
@@ -174,9 +214,10 @@ fun PersonEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Button(
-                        enabled = !isSaving,
+                        enabled = !isSaving && !isAvatarFetching && !isAvatarImporting,
                         onClick = {
                             KairosLogger.trace("PersonEditor", "avatar picker launched")
+                            isAvatarImporting = true
                             avatarPicker.launch()
                         },
                     ) {
@@ -188,6 +229,68 @@ fun PersonEditorDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = qqNumber,
+                        onValueChange = {
+                            qqNumber = it.filter { char -> char in '0'..'9' }.take(12)
+                            avatarError = ""
+                        },
+                        label = { Text("QQ 号") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        enabled = AvatarRemoteAddress.isValidQqNumber(qqNumber) &&
+                            !isSaving && !isAvatarFetching && !isAvatarImporting,
+                        onClick = {
+                            fetchAvatar("QQ") {
+                                avatarRemoteSource.fetchQqAvatar(qqNumber)
+                            }
+                        },
+                    ) {
+                        if (isAvatarFetching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(Icons.Default.CloudDownload, contentDescription = null)
+                        }
+                        Text("获取")
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = wechatAvatarUrl,
+                        onValueChange = {
+                            wechatAvatarUrl = it.trim()
+                            avatarError = ""
+                        },
+                        label = { Text("微信头像 HTTPS 链接") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        enabled = AvatarRemoteAddress.isAllowedWechatAvatarUrl(wechatAvatarUrl) &&
+                            !isSaving && !isAvatarFetching && !isAvatarImporting,
+                        onClick = {
+                            fetchAvatar("WeChat") {
+                                avatarRemoteSource.fetchWechatAvatar(wechatAvatarUrl)
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Default.CloudDownload, contentDescription = "获取微信头像")
+                    }
                 }
                 if (avatarError.isNotBlank()) {
                     Text(avatarError, color = MaterialTheme.colorScheme.error)
@@ -395,9 +498,9 @@ fun PersonEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = valid && !isSaving,
+                enabled = valid && !isSaving && !isAvatarFetching && !isAvatarImporting,
                 onClick = {
-                    if (!isSaving) {
+                    if (!isSaving && !isAvatarFetching && !isAvatarImporting) {
                         KairosLogger.trace("PersonEditor", "save button clicked; form valid=$valid")
                         val birthday = Birthday(
                             calendar = calendar,

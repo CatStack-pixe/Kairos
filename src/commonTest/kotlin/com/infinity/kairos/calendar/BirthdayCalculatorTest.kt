@@ -121,4 +121,51 @@ class BirthdayCalculatorTest {
             ),
         )
     }
+
+    @Test
+    fun reminderWithPastTimeTodayIsScheduledForCatchUp() {
+        assertEquals(
+            11_000L,
+            ReminderTriggerPolicy.resolve(
+                triggerAtMillis = 9_000L,
+                nowMillis = 10_000L,
+                isToday = true,
+            ),
+        )
+    }
+
+    @Test
+    fun expiredReminderIsNotScheduledAsFailure() {
+        assertNull(
+            ReminderTriggerPolicy.resolve(
+                triggerAtMillis = 9_000L,
+                nowMillis = 10_000L,
+                isToday = false,
+            ),
+        )
+    }
+
+    @Test
+    fun deliveredReminderIsNotScheduledAgainDuringCatchUp() {
+        assertNull(
+            ReminderTriggerPolicy.resolve(
+                triggerAtMillis = 9_000L,
+                nowMillis = 10_000L,
+                isToday = true,
+                alreadyDelivered = true,
+            ),
+        )
+    }
+
+    @Test
+    fun futureReminderKeepsItsConfiguredTriggerTime() {
+        assertEquals(
+            11_000L,
+            ReminderTriggerPolicy.resolve(
+                triggerAtMillis = 11_000L,
+                nowMillis = 10_000L,
+                isToday = true,
+            ),
+        )
+    }
 }
