@@ -52,6 +52,7 @@ import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -76,7 +77,12 @@ fun PersonEditorDialog(
         )
     }
     var avatarPath by remember(initialPerson) { mutableStateOf(initialPerson?.avatarPath) }
-    var qqNumber by remember(initialPerson) { mutableStateOf("") }
+    var qqNumber by remember(initialPerson) {
+        mutableStateOf(initialPerson?.qqAvatarNumber.orEmpty())
+    }
+    var avatarLastFetchedAtEpochMillis by remember(initialPerson) {
+        mutableStateOf(initialPerson?.avatarLastFetchedAtEpochMillis)
+    }
     var wechatAvatarUrl by remember(initialPerson) { mutableStateOf("") }
     var avatarName by remember(initialPerson) {
         mutableStateOf(initialPerson?.avatarPath?.substringAfterLast('/')?.substringAfterLast('\\').orEmpty())
@@ -86,7 +92,11 @@ fun PersonEditorDialog(
     var isAvatarImporting by remember(initialPerson) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    fun fetchAvatar(source: String, fetch: suspend () -> ByteArray) {
+    fun fetchAvatar(
+        source: String,
+        fetch: suspend () -> ByteArray,
+        onStored: () -> Unit = {},
+    ) {
         if (isSaving || isAvatarFetching || isAvatarImporting) return
         isAvatarFetching = true
         avatarError = ""
@@ -96,6 +106,7 @@ fun PersonEditorDialog(
                 val bytes = fetch()
                 val storedPath = avatarStorage.write(personId, bytes)
                 avatarPath = storedPath
+                onStored()
                 avatarName = if (source == "QQ") "QQ 头像" else "微信头像"
                 KairosLogger.info("PersonEditor", "remote avatar fetched and stored; source=$source")
             } catch (cancelled: CancellationException) {
@@ -117,6 +128,8 @@ fun PersonEditorDialog(
                     val storedPath = avatarStorage.write(personId, file.readBytes())
                     avatarPath = storedPath
                     avatarName = file.name
+                    qqNumber = ""
+                    avatarLastFetchedAtEpochMillis = null
                     avatarError = ""
                     KairosLogger.info("PersonEditor", "avatar stored")
                 } catch (cancelled: CancellationException) {
@@ -237,10 +250,15 @@ fun PersonEditorDialog(
                     OutlinedTextField(
                         value = qqNumber,
                         onValueChange = {
-                            qqNumber = it.filter { char -> char in '0'..'9' }.take(12)
+                            val updatedNumber = it.filter { char -> char in '0'..'9' }.take(12)
+                            if (updatedNumber != qqNumber) {
+                                avatarLastFetchedAtEpochMillis = null
+                            }
+                            qqNumber = updatedNumber
                             avatarError = ""
                         },
                         label = { Text("QQ 号") },
+                        enabled = !isAvatarFetching && !isAvatarImporting,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -249,9 +267,16 @@ fun PersonEditorDialog(
                         enabled = AvatarRemoteAddress.isValidQqNumber(qqNumber) &&
                             !isSaving && !isAvatarFetching && !isAvatarImporting,
                         onClick = {
-                            fetchAvatar("QQ") {
-                                avatarRemoteSource.fetchQqAvatar(qqNumber)
-                            }
+                            val requestedQqNumber = qqNumber
+                            fetchAvatar(
+                                source = "QQ",
+                                fetch = { avatarRemoteSource.fetchQqAvatar(requestedQqNumber) },
+                                onStored = {
+                                    qqNumber = requestedQqNumber
+                                    avatarLastFetchedAtEpochMillis =
+                                        Clock.System.now().toEpochMilliseconds()
+                                },
+                            )
                         },
                     ) {
                         if (isAvatarFetching) {
@@ -262,7 +287,7 @@ fun PersonEditorDialog(
                         } else {
                             Icon(Icons.Default.CloudDownload, contentDescription = null)
                         }
-                        Text("获取")
+                        Text("绑定")
                     }
                 }
                 Row(
@@ -276,6 +301,7 @@ fun PersonEditorDialog(
                             avatarError = ""
                         },
                         label = { Text("微信头像 HTTPS 链接") },
+                        enabled = !isAvatarFetching && !isAvatarImporting,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.weight(1f),
@@ -284,9 +310,15 @@ fun PersonEditorDialog(
                         enabled = AvatarRemoteAddress.isAllowedWechatAvatarUrl(wechatAvatarUrl) &&
                             !isSaving && !isAvatarFetching && !isAvatarImporting,
                         onClick = {
-                            fetchAvatar("WeChat") {
-                                avatarRemoteSource.fetchWechatAvatar(wechatAvatarUrl)
-                            }
+                            val requestedUrl = wechatAvatarUrl
+                            fetchAvatar(
+                                source = "WeChat",
+                                fetch = { avatarRemoteSource.fetchWechatAvatar(requestedUrl) },
+                                onStored = {
+                                    qqNumber = ""
+                                    avatarLastFetchedAtEpochMillis = null
+                                },
+                            )
                         },
                     ) {
                         Icon(Icons.Default.CloudDownload, contentDescription = "获取微信头像")
@@ -523,6 +555,13 @@ fun PersonEditorDialog(
                             notes = notes.trim().ifBlank { null },
                             extraFields = initialPerson?.extraFields.orEmpty(),
                             avatarPath = avatarPath,
+                            qqAvatarNumber = qqNumber.takeIf(
+                                AvatarRemoteAddress::isValidQqNumber,
+                            ),
+                            avatarLastFetchedAtEpochMillis =
+                                avatarLastFetchedAtEpochMillis.takeIf {
+                                    AvatarRemoteAddress.isValidQqNumber(qqNumber)
+                                },
                             circleIds = selectedCircleIds,
                         )
                         isSaving = true

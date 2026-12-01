@@ -162,6 +162,8 @@ sqldelight {
     databases {
         create("KairosDatabase") {
             packageName.set("com.infinity.kairos.data.db")
+            schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
+            verifyMigrations.set(true)
         }
     }
 }

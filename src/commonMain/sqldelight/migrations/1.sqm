@@ -1,0 +1,2 @@
+ALTER TABLE Person ADD COLUMN qq_avatar_number TEXT;
+ALTER TABLE Person ADD COLUMN avatar_last_fetched_at_epoch_millis INTEGER;

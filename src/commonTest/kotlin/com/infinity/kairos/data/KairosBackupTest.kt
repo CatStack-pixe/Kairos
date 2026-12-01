@@ -21,6 +21,8 @@ class KairosBackupTest {
                     id = "person-1",
                     displayName = "Kairos",
                     birthday = Birthday(CalendarKind.GREGORIAN, month = 11, day = 29),
+                    qqAvatarNumber = "12345678",
+                    avatarLastFetchedAtEpochMillis = 1_800_000_000_000L,
                 ),
             ),
             circles = emptyList(),
@@ -29,6 +31,16 @@ class KairosBackupTest {
         )
 
         assertEquals(backup, Json.decodeFromString(Json.encodeToString(backup)))
+    }
+
+    @Test
+    fun backupWithoutQqAvatarFieldsRemainsCompatible() {
+        val restored = Json.decodeFromString<Person>(
+            """{"id":"person-1","displayName":"Kairos","birthday":{"calendar":"GREGORIAN","month":11,"day":29}}""",
+        )
+
+        assertEquals(null, restored.qqAvatarNumber)
+        assertEquals(null, restored.avatarLastFetchedAtEpochMillis)
     }
 
     @Test

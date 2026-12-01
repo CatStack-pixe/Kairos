@@ -54,6 +54,8 @@ class SqlDelightKairosRepository(
                         notes = row.notes,
                         extraFields = json.decodeFromString(row.extraFieldsJson),
                         avatarPath = row.avatarPath,
+                        qqAvatarNumber = row.qqAvatarNumber,
+                        avatarLastFetchedAtEpochMillis = row.avatarLastFetchedAtEpochMillis,
                         circleIds = database.circleQueries
                             .selectCircleIdsForPerson(row.id)
                             .executeAsList()
@@ -92,6 +94,8 @@ class SqlDelightKairosRepository(
             person.notes,
             json.encodeToString(person.extraFields),
             person.avatarPath,
+            person.qqAvatarNumber,
+            person.avatarLastFetchedAtEpochMillis,
         )
         database.circleQueries.deletePersonCircleMemberships(person.id)
         person.circleIds.forEach { circleId ->
