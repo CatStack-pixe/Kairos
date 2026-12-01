@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import com.infinity.kairos.data.db.KairosDatabase
+import com.infinity.kairos.data.db.SelectAvatarCache
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.Birthday
 import com.infinity.kairos.domain.model.CalendarKind
@@ -64,22 +65,17 @@ class SqlDelightKairosRepository(
                 }
             }
 
-    override suspend fun savePerson(person: Person, preserveAvatar: Boolean) {
+    override suspend fun savePerson(person: Person, original: Person?) {
         KairosLogger.trace("PersonRepository", "save transaction started")
         try {
             database.transaction {
-                val currentAvatar = if (preserveAvatar) {
-                    database.personQueries.selectAvatarCache(person.id).executeAsOneOrNull()
+                val updatedPerson = if (original != null && person.id == original.id) {
+                    val currentAvatar = database.personQueries.selectAvatarCache(person.id).executeAsOneOrNull()
+                    person.mergeCurrentAvatar(original, currentAvatar)
                 } else {
-                    null
+                    person
                 }
-                savePersonQueries(
-                    if (currentAvatar == null) person else person.copy(
-                        avatarPath = currentAvatar.avatar_path,
-                        qqAvatarNumber = currentAvatar.qq_avatar_number,
-                        avatarLastFetchedAtEpochMillis = currentAvatar.avatar_last_fetched_at_epoch_millis,
-                    ),
-                )
+                savePersonQueries(updatedPerson)
             }
             KairosLogger.info("PersonRepository", "save transaction committed")
         } catch (error: Throwable) {
@@ -201,4 +197,21 @@ class SqlDelightKairosRepository(
             savePreferencesQuery(preferences)
         }
     }
+}
+
+internal fun Person.mergeCurrentAvatar(original: Person, current: SelectAvatarCache?): Person {
+    if (current == null || avatarPath != original.avatarPath) return this
+
+    // An edit can change the binding without selecting a replacement image.
+    if (
+        qqAvatarNumber != original.qqAvatarNumber ||
+        avatarLastFetchedAtEpochMillis != original.avatarLastFetchedAtEpochMillis
+    ) {
+        return copy(avatarPath = current.avatar_path)
+    }
+    return copy(
+        avatarPath = current.avatar_path,
+        qqAvatarNumber = current.qq_avatar_number,
+        avatarLastFetchedAtEpochMillis = current.avatar_last_fetched_at_epoch_millis,
+    )
 }

@@ -259,14 +259,7 @@ fun KairosApp(
                 },
                 onSave = { person ->
                     KairosLogger.trace("PersonEditor", "save requested")
-                    val original = editorPerson
-                    repository.savePerson(
-                        person,
-                        preserveAvatar = original != null &&
-                            person.avatarPath == original.avatarPath &&
-                            person.qqAvatarNumber == original.qqAvatarNumber &&
-                            person.avatarLastFetchedAtEpochMillis == original.avatarLastFetchedAtEpochMillis,
-                    )
+                    repository.savePerson(person, original = editorPerson)
                     KairosLogger.info("PersonEditor", "save completed")
                 },
                 onDelete = { person ->

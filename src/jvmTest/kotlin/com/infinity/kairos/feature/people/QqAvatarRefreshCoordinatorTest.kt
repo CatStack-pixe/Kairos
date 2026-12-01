@@ -102,7 +102,7 @@ class QqAvatarRefreshCoordinatorTest {
             return avatarCacheMatches
         }
 
-        override suspend fun savePerson(person: Person, preserveAvatar: Boolean): Unit = unused()
+        override suspend fun savePerson(person: Person, original: Person?): Unit = unused()
         override suspend fun deletePerson(personId: String): Unit = unused()
         override fun observeCircles() = flowOf(emptyList<Circle>())
         override suspend fun saveCircle(circle: Circle): Unit = unused()

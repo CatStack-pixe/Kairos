@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface KairosRepository {
     fun observePeople(): Flow<List<Person>>
-    suspend fun savePerson(person: Person, preserveAvatar: Boolean = false)
+    suspend fun savePerson(person: Person, original: Person? = null)
     suspend fun updateQqAvatarCache(
         expected: Person,
         avatarPath: String,
