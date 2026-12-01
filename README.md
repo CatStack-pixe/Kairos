@@ -7,7 +7,7 @@ Kairos is an offline-first birthday calendar for Android and iOS, built with Kot
 - Gregorian and Chinese lunar birthdays with configurable leap-month behavior.
 - Monthly calendar, lunar date labels, birthday markers, and upcoming birthday list.
 - People records with contact details, notes, custom fields, and circle membership.
-- Local avatar files shown in birthday rows and calendar cells, with image data included in backups. Import a QQ avatar by QQ number, paste a WeChat avatar URL from `qlogo.cn`, or choose an image. QQ numbers are not used to look up WeChat profiles.
+- Local avatar files shown in birthday rows and calendar cells, with image data included in backups. A saved QQ avatar binding refreshes on app launch and every 24 hours while the app is running; paste a WeChat avatar URL from `qlogo.cn` or choose an image for a non-refreshing local avatar. QQ numbers are not used to look up WeChat profiles.
 - Local reminders with configurable lead time, time, and notification privacy.
 - Low-saturation theme presets, custom colors, and system/light/dark modes.
 - Local SQLite storage; no account or server required.
@@ -43,6 +43,12 @@ Android APKs are written under `build/outputs/apk/<variant>/` with names such
 as `Kairos-v0.1.0-<short-hash>.apk`. The output directory identifies the
 variant. Supply `-PgitHash=<hash>` when building from a source archive without
 Git metadata.
+
+Install the APK from `build/outputs/apk/debug/`; the debug variant is signed
+with Android's debug key. The release variant is unsigned until release signing
+credentials are configured, so it cannot be installed as-is. `gradlew build`
+may produce both variants; do not select the APK under `release/` for local
+installation.
 
 The Android build requires Android SDK 36. On macOS with Xcode installed, build the iOS simulator framework with:
 

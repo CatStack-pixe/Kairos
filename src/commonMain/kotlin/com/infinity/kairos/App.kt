@@ -39,11 +39,14 @@ import com.infinity.kairos.feature.calendar.CalendarScreen
 import com.infinity.kairos.feature.circles.CirclesScreen
 import com.infinity.kairos.feature.logs.LogsScreen
 import com.infinity.kairos.feature.people.PersonEditorDialog
+import com.infinity.kairos.feature.people.QqAvatarRefreshCoordinator
+import com.infinity.kairos.feature.people.QqAvatarRefreshPolicy
 import com.infinity.kairos.feature.settings.SettingsScreen
 import com.infinity.kairos.feature.theme.KairosTheme
 import com.infinity.kairos.feature.upcoming.UpcomingScreen
 import com.infinity.kairos.logging.KairosLogger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
@@ -75,6 +78,14 @@ fun KairosApp(
         .collectAsState(initial = AppPreferences())
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val scope = rememberCoroutineScope()
+    val qqAvatarRefreshCoordinator = remember(repository, avatarStorage, avatarRemoteSource) {
+        QqAvatarRefreshCoordinator(repository, avatarStorage, avatarRemoteSource)
+    }
+    val linkedQqAvatars = remember(people) {
+        people.mapNotNull { person ->
+            person.qqAvatarNumber?.let { qqNumber -> person.id to qqNumber }
+        }
+    }
     var destination by remember { mutableStateOf(Destination.CALENDAR) }
     var selectedCircleId by remember { mutableStateOf<String?>(null) }
     var editorPerson by remember { mutableStateOf<Person?>(null) }
@@ -102,6 +113,19 @@ fun KairosApp(
     }
     LaunchedEffect(Unit) {
         KairosLogger.info("KairosApp", "application UI started")
+    }
+    LaunchedEffect(qqAvatarRefreshCoordinator, linkedQqAvatars, isEditorOpen) {
+        if (linkedQqAvatars.isEmpty() || isEditorOpen) return@LaunchedEffect
+        while (true) {
+            try {
+                qqAvatarRefreshCoordinator.refreshDue()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                KairosLogger.error("QqAvatarRefresh", "refresh cycle failed", error)
+            }
+            delay(QqAvatarRefreshPolicy.REFRESH_INTERVAL_MILLIS)
+        }
     }
     LaunchedEffect(people.size, circles.size) {
         KairosLogger.trace(
@@ -235,7 +259,7 @@ fun KairosApp(
                 },
                 onSave = { person ->
                     KairosLogger.trace("PersonEditor", "save requested")
-                    repository.savePerson(person)
+                    repository.savePerson(person, original = editorPerson)
                     KairosLogger.info("PersonEditor", "save completed")
                 },
                 onDelete = { person ->

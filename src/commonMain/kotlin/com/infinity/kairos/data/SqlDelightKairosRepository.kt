@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import com.infinity.kairos.data.db.KairosDatabase
+import com.infinity.kairos.data.db.SelectAvatarCache
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.Birthday
 import com.infinity.kairos.domain.model.CalendarKind
@@ -54,6 +55,8 @@ class SqlDelightKairosRepository(
                         notes = row.notes,
                         extraFields = json.decodeFromString(row.extraFieldsJson),
                         avatarPath = row.avatarPath,
+                        qqAvatarNumber = row.qqAvatarNumber,
+                        avatarLastFetchedAtEpochMillis = row.avatarLastFetchedAtEpochMillis,
                         circleIds = database.circleQueries
                             .selectCircleIdsForPerson(row.id)
                             .executeAsList()
@@ -62,10 +65,18 @@ class SqlDelightKairosRepository(
                 }
             }
 
-    override suspend fun savePerson(person: Person) {
+    override suspend fun savePerson(person: Person, original: Person?) {
         KairosLogger.trace("PersonRepository", "save transaction started")
         try {
-            database.transaction { savePersonQueries(person) }
+            database.transaction {
+                val updatedPerson = if (original != null && person.id == original.id) {
+                    val currentAvatar = database.personQueries.selectAvatarCache(person.id).executeAsOneOrNull()
+                    person.mergeCurrentAvatar(original, currentAvatar)
+                } else {
+                    person
+                }
+                savePersonQueries(updatedPerson)
+            }
             KairosLogger.info("PersonRepository", "save transaction committed")
         } catch (error: Throwable) {
             KairosLogger.error("PersonRepository", "save transaction failed", error)
@@ -92,11 +103,32 @@ class SqlDelightKairosRepository(
             person.notes,
             json.encodeToString(person.extraFields),
             person.avatarPath,
+            person.qqAvatarNumber,
+            person.avatarLastFetchedAtEpochMillis,
         )
         database.circleQueries.deletePersonCircleMemberships(person.id)
         person.circleIds.forEach { circleId ->
             database.circleQueries.insertPersonCircleMembership(person.id, circleId)
         }
+    }
+
+    override suspend fun updateQqAvatarCache(
+        expected: Person,
+        avatarPath: String,
+        fetchedAtEpochMillis: Long,
+    ): Boolean = database.transactionWithResult {
+        val current = database.personQueries.selectAvatarCache(expected.id).executeAsOneOrNull()
+        if (
+            current == null ||
+            expected.qqAvatarNumber == null ||
+            current.qq_avatar_number != expected.qqAvatarNumber ||
+            current.avatar_path != expected.avatarPath ||
+            current.avatar_last_fetched_at_epoch_millis != expected.avatarLastFetchedAtEpochMillis
+        ) {
+            return@transactionWithResult false
+        }
+        database.personQueries.updateAvatarCache(avatarPath, fetchedAtEpochMillis, expected.id)
+        true
     }
 
     override suspend fun deletePerson(personId: String) {
@@ -165,4 +197,21 @@ class SqlDelightKairosRepository(
             savePreferencesQuery(preferences)
         }
     }
+}
+
+internal fun Person.mergeCurrentAvatar(original: Person, current: SelectAvatarCache?): Person {
+    if (current == null || avatarPath != original.avatarPath) return this
+
+    // An edit can change the binding without selecting a replacement image.
+    if (
+        qqAvatarNumber != original.qqAvatarNumber ||
+        avatarLastFetchedAtEpochMillis != original.avatarLastFetchedAtEpochMillis
+    ) {
+        return copy(avatarPath = current.avatar_path)
+    }
+    return copy(
+        avatarPath = current.avatar_path,
+        qqAvatarNumber = current.qq_avatar_number,
+        avatarLastFetchedAtEpochMillis = current.avatar_last_fetched_at_epoch_millis,
+    )
 }

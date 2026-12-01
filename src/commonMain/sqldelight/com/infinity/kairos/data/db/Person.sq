@@ -15,7 +15,9 @@ CREATE TABLE Person (
     social_handle TEXT,
     notes TEXT,
     extra_fields_json TEXT NOT NULL DEFAULT '{}',
-    avatar_path TEXT
+    avatar_path TEXT,
+    qq_avatar_number TEXT,
+    avatar_last_fetched_at_epoch_millis INTEGER
 );
 
 selectAll:
@@ -36,7 +38,9 @@ SELECT
     social_handle AS socialHandle,
     notes,
     extra_fields_json AS extraFieldsJson,
-    avatar_path AS avatarPath
+    avatar_path AS avatarPath,
+    qq_avatar_number AS qqAvatarNumber,
+    avatar_last_fetched_at_epoch_millis AS avatarLastFetchedAtEpochMillis
 FROM Person
 ORDER BY display_name COLLATE NOCASE;
 
@@ -58,8 +62,20 @@ INSERT OR REPLACE INTO Person (
     social_handle,
     notes,
     extra_fields_json,
-    avatar_path
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    avatar_path,
+    qq_avatar_number,
+    avatar_last_fetched_at_epoch_millis
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAvatarCache:
+SELECT avatar_path, qq_avatar_number, avatar_last_fetched_at_epoch_millis
+FROM Person
+WHERE id = ?;
+
+updateAvatarCache:
+UPDATE Person
+SET avatar_path = ?, avatar_last_fetched_at_epoch_millis = ?
+WHERE id = ?;
 
 deletePerson:
 DELETE FROM Person WHERE id = ?;

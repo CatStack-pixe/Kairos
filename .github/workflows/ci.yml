@@ -23,7 +23,7 @@ jobs:
           packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6.4.1
-      - run: bash gradlew jvmTest assembleDebug
+      - run: bash gradlew verifySqlDelightMigration jvmTest assembleDebug
 
   ios:
     runs-on: macos-latest

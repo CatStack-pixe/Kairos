@@ -3,8 +3,11 @@ package com.infinity.kairos
 import android.content.Context
 import com.infinity.kairos.domain.platform.AvatarStorage
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
 
 class AndroidAvatarStorage(context: Context) : AvatarStorage {
+    override val snapshotMutex = Mutex()
+
     private val root = File(context.filesDir, "avatars").apply { mkdirs() }
     private val rootPath = root.canonicalPath + File.separator
 

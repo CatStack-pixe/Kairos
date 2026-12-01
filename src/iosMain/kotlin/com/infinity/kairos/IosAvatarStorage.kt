@@ -9,16 +9,26 @@ import io.github.vinceglb.filekit.filesDir
 import io.github.vinceglb.filekit.path
 import io.github.vinceglb.filekit.readBytes
 import io.github.vinceglb.filekit.write
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import kotlin.random.Random
 import kotlin.time.Clock
 
 class IosAvatarStorage : AvatarStorage {
+    override val snapshotMutex = Mutex()
+
     private val root = FileKit.filesDir
     private val rootPath = root.path.trimEnd('/') + "/"
 
     override suspend fun read(path: String): ByteArray? {
         if (!path.startsWith(rootPath)) return null
-        return runCatching { PlatformFile(path).readBytes() }.getOrNull()
+        return try {
+            PlatformFile(path).readBytes()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     override suspend fun write(personId: String, data: ByteArray): String {
