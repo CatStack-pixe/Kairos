@@ -1,11 +1,17 @@
 package com.infinity.kairos.feature.people
 
+import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.platform.AvatarRemoteSource
 import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.domain.repository.KairosRepository
 import com.infinity.kairos.logging.KairosLogger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlin.time.Clock
 
 class QqAvatarRefreshCoordinator(
@@ -30,9 +36,7 @@ class QqAvatarRefreshCoordinator(
             val qqNumber = requireNotNull(candidate.qqAvatarNumber)
             val avatarKey = candidate.id to qqNumber
             val now = nowEpochMillis()
-            val cachedBytes = candidate.avatarPath?.let { path ->
-                runCatching { avatarStorage.read(path) }.getOrNull()
-            }
+            val cachedBytes = candidate.avatarPath?.let { readCache(it) }
             if (
                 !QqAvatarRefreshPolicy.isDue(
                     candidate.avatarLastFetchedAtEpochMillis,
@@ -44,47 +48,18 @@ class QqAvatarRefreshCoordinator(
                 return@forEach
             }
 
-            var stagedAvatarPath: String? = null
             try {
                 val bytes = avatarRemoteSource.fetchQqAvatar(qqNumber)
-                val current = repository.observePeople().first()
-                    .firstOrNull { it.id == candidate.id }
-                    ?.takeIf { it.qqAvatarNumber == qqNumber }
-                    ?: return@forEach
-                val previousPath = current.avatarPath
-                val previousBytes = previousPath?.let { path ->
-                    runCatching { avatarStorage.read(path) }.getOrNull()
+                val updated = avatarStorage.snapshotMutex.withLock {
+                    commitAvatarCache(candidate, cachedBytes, bytes)
                 }
-                val updatedPath = if (previousBytes?.contentEquals(bytes) == true) {
-                    previousPath
-                } else {
-                    avatarStorage.write(current.id, bytes).also { stagedAvatarPath = it }
+                if (updated) {
+                    retryAfterEpochMillisByAvatar.remove(avatarKey)
+                    updatedCount += 1
                 }
-
-                repository.savePerson(
-                    current.copy(
-                        avatarPath = updatedPath,
-                        avatarLastFetchedAtEpochMillis = nowEpochMillis(),
-                    ),
-                )
-                stagedAvatarPath = null
-                retryAfterEpochMillisByAvatar.remove(avatarKey)
-                if (updatedPath != previousPath && previousPath != null) {
-                    runCatching { avatarStorage.delete(previousPath) }
-                        .onFailure {
-                            KairosLogger.warn(
-                                "QqAvatarRefresh",
-                                "obsolete avatar cache could not be deleted",
-                            )
-                        }
-                }
-                updatedCount += 1
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
-                stagedAvatarPath?.let { path ->
-                    runCatching { avatarStorage.delete(path) }
-                }
+            } catch (_: Exception) {
                 retryAfterEpochMillisByAvatar[avatarKey] =
                     nowEpochMillis() + RETRY_DELAY_MILLIS
                 failedCount += 1
@@ -102,6 +77,50 @@ class QqAvatarRefreshCoordinator(
             )
         }
         return updatedCount
+    }
+
+    private suspend fun commitAvatarCache(
+        candidate: Person,
+        cachedBytes: ByteArray?,
+        downloadedBytes: ByteArray,
+    ): Boolean {
+        val previousPath = candidate.avatarPath
+        var stagedPath: String? = null
+        try {
+            val updatedPath = if (
+                previousPath != null && cachedBytes?.contentEquals(downloadedBytes) == true
+            ) {
+                previousPath
+            } else {
+                // Keep the staged path even if the editor cancels the refresh during the write.
+                withContext(NonCancellable) {
+                    avatarStorage.write(candidate.id, downloadedBytes).also { stagedPath = it }
+                }
+            }
+            coroutineContext.ensureActive()
+            if (!repository.updateQqAvatarCache(candidate, updatedPath, nowEpochMillis())) return false
+            stagedPath = null
+            if (updatedPath != previousPath && previousPath != null) deleteCache(previousPath)
+            return true
+        } finally {
+            stagedPath?.let { deleteCache(it) }
+        }
+    }
+
+    private suspend fun readCache(path: String): ByteArray? = try {
+        avatarStorage.read(path)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun deleteCache(path: String) = withContext(NonCancellable) {
+        try {
+            avatarStorage.delete(path)
+        } catch (_: Exception) {
+            KairosLogger.warn("QqAvatarRefresh", "obsolete avatar cache could not be deleted")
+        }
     }
 
     private companion object {

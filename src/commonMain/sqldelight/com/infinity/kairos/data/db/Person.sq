@@ -67,6 +67,16 @@ INSERT OR REPLACE INTO Person (
     avatar_last_fetched_at_epoch_millis
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+selectAvatarCache:
+SELECT avatar_path, qq_avatar_number, avatar_last_fetched_at_epoch_millis
+FROM Person
+WHERE id = ?;
+
+updateAvatarCache:
+UPDATE Person
+SET avatar_path = ?, avatar_last_fetched_at_epoch_millis = ?
+WHERE id = ?;
+
 deletePerson:
 DELETE FROM Person WHERE id = ?;
 

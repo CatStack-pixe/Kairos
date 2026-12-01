@@ -64,10 +64,23 @@ class SqlDelightKairosRepository(
                 }
             }
 
-    override suspend fun savePerson(person: Person) {
+    override suspend fun savePerson(person: Person, preserveAvatar: Boolean) {
         KairosLogger.trace("PersonRepository", "save transaction started")
         try {
-            database.transaction { savePersonQueries(person) }
+            database.transaction {
+                val currentAvatar = if (preserveAvatar) {
+                    database.personQueries.selectAvatarCache(person.id).executeAsOneOrNull()
+                } else {
+                    null
+                }
+                savePersonQueries(
+                    if (currentAvatar == null) person else person.copy(
+                        avatarPath = currentAvatar.avatar_path,
+                        qqAvatarNumber = currentAvatar.qq_avatar_number,
+                        avatarLastFetchedAtEpochMillis = currentAvatar.avatar_last_fetched_at_epoch_millis,
+                    ),
+                )
+            }
             KairosLogger.info("PersonRepository", "save transaction committed")
         } catch (error: Throwable) {
             KairosLogger.error("PersonRepository", "save transaction failed", error)
@@ -101,6 +114,25 @@ class SqlDelightKairosRepository(
         person.circleIds.forEach { circleId ->
             database.circleQueries.insertPersonCircleMembership(person.id, circleId)
         }
+    }
+
+    override suspend fun updateQqAvatarCache(
+        expected: Person,
+        avatarPath: String,
+        fetchedAtEpochMillis: Long,
+    ): Boolean = database.transactionWithResult {
+        val current = database.personQueries.selectAvatarCache(expected.id).executeAsOneOrNull()
+        if (
+            current == null ||
+            expected.qqAvatarNumber == null ||
+            current.qq_avatar_number != expected.qqAvatarNumber ||
+            current.avatar_path != expected.avatarPath ||
+            current.avatar_last_fetched_at_epoch_millis != expected.avatarLastFetchedAtEpochMillis
+        ) {
+            return@transactionWithResult false
+        }
+        database.personQueries.updateAvatarCache(avatarPath, fetchedAtEpochMillis, expected.id)
+        true
     }
 
     override suspend fun deletePerson(personId: String) {

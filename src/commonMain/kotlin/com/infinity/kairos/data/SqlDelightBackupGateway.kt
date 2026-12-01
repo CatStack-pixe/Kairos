@@ -6,6 +6,7 @@ import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.domain.platform.BackupGateway
 import com.infinity.kairos.domain.repository.KairosRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -22,7 +23,7 @@ class SqlDelightBackupGateway(
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    override suspend fun exportJson(): String {
+    override suspend fun exportJson(): String = avatarStorage.snapshotMutex.withLock {
         val people = repository.observePeople().first()
         val avatars = people.mapNotNull { person ->
             person.avatarPath?.let { path ->
@@ -37,11 +38,16 @@ class SqlDelightBackupGateway(
             preferences = repository.observePreferences().first(),
             avatarBase64ByPersonId = avatars,
         )
-        return json.encodeToString(backup)
+        json.encodeToString(backup)
     }
 
+    override suspend fun importJson(jsonText: String, replaceExisting: Boolean): Unit =
+        avatarStorage.snapshotMutex.withLock {
+            importSnapshot(jsonText, replaceExisting)
+        }
+
     @OptIn(ExperimentalEncodingApi::class)
-    override suspend fun importJson(jsonText: String, replaceExisting: Boolean) {
+    private suspend fun importSnapshot(jsonText: String, replaceExisting: Boolean) {
         val backup = json.decodeFromString<KairosBackup>(jsonText)
         val existingPeople = repository.observePeople().first()
         val existingPeopleById = existingPeople.associateBy(Person::id)
