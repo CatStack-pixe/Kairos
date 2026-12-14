@@ -118,12 +118,10 @@ fun KairosApp(
     var showLogs by remember { mutableStateOf(false) }
     var reminderSyncResult by remember { mutableStateOf(ReminderSyncResult()) }
     val showAdd = !showLogs && (destination == Destination.CALENDAR || destination == Destination.UPCOMING)
-    val birthdaysToday = remember(people, today, selectedCircleId) {
-        people.count { person ->
-            (selectedCircleId == null || selectedCircleId in person.circleIds) &&
-                BirthdayCalculator.occurrenceForYear(person.birthday, today.year) == today
-        }
+    val birthdaysToday = remember(people, today) {
+        BirthdayCalculator.occurrencesInMonth(today.year, today.month.ordinal + 1, people)[today].orEmpty()
     }
+    val visibleBirthdayCount = birthdaysToday.count { selectedCircleId == null || selectedCircleId in it.circleIds }
     val plannedReminders = remember(people, preferences.reminders, today) {
         ReminderPlanner.plan(people, preferences.reminders, today)
     }
@@ -181,7 +179,7 @@ fun KairosApp(
                         KairosTitle(
                             showLogs = showLogs,
                             today = today,
-                            birthdaysToday = if (showAdd) birthdaysToday else 0,
+                            birthdaysToday = if (showAdd) visibleBirthdayCount else 0,
                         )
                     },
                     navigationIcon = {
