@@ -92,6 +92,7 @@ kotlin {
             implementation(libs.filekit.dialogs.compose)
             implementation(libs.sqldelight.coroutines)
             implementation(compose.runtime)
+            implementation(compose.animation)
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)

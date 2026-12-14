@@ -37,7 +37,7 @@ object BirthdayCalculator {
         if (date.year !in MIN_SUPPORTED_YEAR..MAX_SUPPORTED_YEAR) return null
         return runCatching {
             val lunar = SolarDay.fromYmd(date.year, date.month.ordinal + 1, date.day).getLunarDay()
-            if (lunar.day == 1) lunar.lunarMonth.toString() else lunar.getName()
+            if (lunar.day == 1) lunar.lunarMonth.getName() else lunar.getName()
         }.getOrNull()
     }
 

@@ -1,5 +1,14 @@
 package com.infinity.kairos
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -15,6 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -24,8 +35,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import com.infinity.kairos.calendar.BirthdayCalculator
 import com.infinity.kairos.calendar.ReminderPlanner
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.Person
@@ -42,12 +56,15 @@ import com.infinity.kairos.feature.people.PersonEditorDialog
 import com.infinity.kairos.feature.people.QqAvatarRefreshCoordinator
 import com.infinity.kairos.feature.people.QqAvatarRefreshPolicy
 import com.infinity.kairos.feature.settings.SettingsScreen
+import com.infinity.kairos.feature.theme.KairosMotion
 import com.infinity.kairos.feature.theme.KairosTheme
+import com.infinity.kairos.feature.theme.KairosTitle
 import com.infinity.kairos.feature.upcoming.UpcomingScreen
 import com.infinity.kairos.logging.KairosLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
@@ -72,11 +89,19 @@ fun KairosApp(
     avatarStorage: AvatarStorage,
     avatarRemoteSource: AvatarRemoteSource,
 ) {
-    val people by repository.observePeople().collectAsState(initial = emptyList())
-    val circles by repository.observeCircles().collectAsState(initial = emptyList())
-    val preferences by repository.observePreferences()
-        .collectAsState(initial = AppPreferences())
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val people by remember(repository) { repository.observePeople() }.collectAsState(initial = emptyList())
+    val circles by remember(repository) { repository.observeCircles() }.collectAsState(initial = emptyList())
+    val preferences by remember(repository) { repository.observePreferences() }.collectAsState(initial = AppPreferences())
+    var today by remember { mutableStateOf(Clock.System.todayIn(TimeZone.currentSystemDefault())) }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    val screenStates = rememberSaveableStateHolder()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+        }
+    }
     val scope = rememberCoroutineScope()
     val qqAvatarRefreshCoordinator = remember(repository, avatarStorage, avatarRemoteSource) {
         QqAvatarRefreshCoordinator(repository, avatarStorage, avatarRemoteSource)
@@ -92,6 +117,13 @@ fun KairosApp(
     var isEditorOpen by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
     var reminderSyncResult by remember { mutableStateOf(ReminderSyncResult()) }
+    val showAdd = !showLogs && (destination == Destination.CALENDAR || destination == Destination.UPCOMING)
+    val birthdaysToday = remember(people, today, selectedCircleId) {
+        people.count { person ->
+            (selectedCircleId == null || selectedCircleId in person.circleIds) &&
+                BirthdayCalculator.occurrenceForYear(person.birthday, today.year) == today
+        }
+    }
     val plannedReminders = remember(people, preferences.reminders, today) {
         ReminderPlanner.plan(people, preferences.reminders, today)
     }
@@ -142,9 +174,16 @@ fun KairosApp(
 
     KairosTheme(settings = preferences.appearance) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
-                    title = { Text(if (showLogs) "运行日志" else "Kairos") },
+                    title = {
+                        KairosTitle(
+                            showLogs = showLogs,
+                            today = today,
+                            birthdaysToday = if (showAdd) birthdaysToday else 0,
+                        )
+                    },
                     navigationIcon = {
                         if (showLogs) {
                             IconButton(
@@ -162,24 +201,44 @@ fun KairosApp(
             bottomBar = {
                 NavigationBar {
                     Destination.entries.forEach { item ->
+                        val selected = !showLogs && destination == item
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = tween(KairosMotion.FAST_MILLIS),
+                        )
                         NavigationBarItem(
-                            selected = !showLogs && destination == item,
+                            selected = selected,
                             onClick = {
                                 showLogs = false
                                 destination = item
                             },
-                            icon = { Icon(item.icon, contentDescription = null) },
+                            icon = {
+                                Icon(
+                                    item.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    },
+                                )
+                            },
                             label = { Text(item.label) },
                         )
                     }
                 }
             },
             floatingActionButton = {
-                if (destination == Destination.CALENDAR || destination == Destination.UPCOMING) {
+                AnimatedVisibility(
+                    visible = showAdd,
+                    enter = fadeIn(tween(KairosMotion.FAST_MILLIS)) +
+                        scaleIn(tween(KairosMotion.STANDARD_MILLIS), initialScale = 0.85f),
+                    exit = fadeOut(tween(KairosMotion.FAST_MILLIS)) +
+                        scaleOut(tween(KairosMotion.FAST_MILLIS), targetScale = 0.85f),
+                ) {
                     FloatingActionButton(
                         onClick = {
+                            if (!showAdd) return@FloatingActionButton
                             KairosLogger.trace("PersonEditor", "add action selected")
-                            showLogs = false
                             editorPerson = null
                             isEditorOpen = true
                         },
@@ -189,60 +248,68 @@ fun KairosApp(
                 }
             },
         ) { padding ->
-            val contentModifier = Modifier.padding(padding)
-            if (showLogs) {
-                LogsScreen(modifier = contentModifier)
-            } else when (destination) {
-                Destination.CALENDAR -> CalendarScreen(
-                    people = people,
-                    avatarStorage = avatarStorage,
-                    initialDate = today,
-                    circleId = selectedCircleId,
-                    onEditPerson = {
-                        KairosLogger.trace("PersonEditor", "edit action selected from calendar")
-                        editorPerson = it
-                        isEditorOpen = true
-                    },
-                    modifier = contentModifier,
-                )
-                Destination.UPCOMING -> UpcomingScreen(
-                    people = people,
-                    avatarStorage = avatarStorage,
-                    circles = circles,
-                    selectedCircleId = selectedCircleId,
-                    onCircleSelected = { selectedCircleId = it },
-                    onEditPerson = {
-                        KairosLogger.trace("PersonEditor", "edit action selected from upcoming list")
-                        editorPerson = it
-                        isEditorOpen = true
-                    },
-                    modifier = contentModifier,
-                )
-                Destination.CIRCLES -> CirclesScreen(
-                    people = people,
-                    circles = circles,
-                    selectedCircleId = selectedCircleId,
-                    onCircleSelected = {
-                        KairosLogger.trace("Navigation", "circle filter selected")
-                        selectedCircleId = it
-                        destination = Destination.UPCOMING
-                    },
-                    onSaveCircle = { circle -> scope.launch { repository.saveCircle(circle) } },
-                    modifier = contentModifier,
-                )
-                Destination.SETTINGS -> SettingsScreen(
-                    preferences = preferences,
-                    backupFileGateway = backupFileGateway,
-                    reminderSyncResult = reminderSyncResult,
-                    onOpenLogs = {
-                        KairosLogger.trace("Navigation", "logs opened from settings")
-                        showLogs = true
-                    },
-                    onPreferencesChanged = { updated ->
-                        scope.launch { repository.savePreferences(updated) }
-                    },
-                    modifier = contentModifier,
-                )
+            AnimatedContent(
+                targetState = destination.takeUnless { showLogs },
+                modifier = Modifier.padding(padding),
+                transitionSpec = {
+                    fadeIn(tween(KairosMotion.STANDARD_MILLIS)) togetherWith fadeOut(tween(KairosMotion.FAST_MILLIS))
+                },
+                label = "Destination",
+            ) { page ->
+                screenStates.SaveableStateProvider(page?.name ?: "LOGS") {
+                    when (page) {
+                        null -> LogsScreen()
+                        Destination.CALENDAR -> CalendarScreen(
+                            people = people,
+                            avatarStorage = avatarStorage,
+                            today = today,
+                            selectedDate = selectedDate ?: today,
+                            onDateSelected = { date -> selectedDate = if (date == today) null else date },
+                            circleId = selectedCircleId,
+                            onEditPerson = {
+                                KairosLogger.trace("PersonEditor", "edit action selected from calendar")
+                                editorPerson = it
+                                isEditorOpen = true
+                            },
+                        )
+                        Destination.UPCOMING -> UpcomingScreen(
+                            today = today,
+                            people = people,
+                            avatarStorage = avatarStorage,
+                            circles = circles,
+                            selectedCircleId = selectedCircleId,
+                            onCircleSelected = { selectedCircleId = it },
+                            onEditPerson = {
+                                KairosLogger.trace("PersonEditor", "edit action selected from upcoming list")
+                                editorPerson = it
+                                isEditorOpen = true
+                            },
+                        )
+                        Destination.CIRCLES -> CirclesScreen(
+                            people = people,
+                            circles = circles,
+                            selectedCircleId = selectedCircleId,
+                            onCircleSelected = {
+                                KairosLogger.trace("Navigation", "circle filter selected")
+                                selectedCircleId = it
+                                destination = Destination.UPCOMING
+                            },
+                            onSaveCircle = { circle -> scope.launch { repository.saveCircle(circle) } },
+                        )
+                        Destination.SETTINGS -> SettingsScreen(
+                            preferences = preferences,
+                            backupFileGateway = backupFileGateway,
+                            reminderSyncResult = reminderSyncResult,
+                            onOpenLogs = {
+                                KairosLogger.trace("Navigation", "logs opened from settings")
+                                showLogs = true
+                            },
+                            onPreferencesChanged = { updated ->
+                                scope.launch { repository.savePreferences(updated) }
+                            },
+                        )
+                    }
+                }
             }
         }
 
@@ -261,6 +328,10 @@ fun KairosApp(
                     KairosLogger.trace("PersonEditor", "save requested")
                     repository.savePerson(person, original = editorPerson)
                     KairosLogger.info("PersonEditor", "save completed")
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar("生日已保存")
+                    }
                 },
                 onDelete = { person ->
                     KairosLogger.trace("PersonEditor", "delete requested")

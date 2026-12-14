@@ -13,6 +13,11 @@ import kotlin.test.assertNull
 
 class BirthdayCalculatorTest {
     @Test
+    fun firstLunarDayShowsOnlyTheMonthName() {
+        assertEquals("正月", BirthdayCalculator.lunarDayLabel(LocalDate(2024, 2, 10)))
+    }
+
+    @Test
     fun convertsChineseNewYearToGregorianDate() {
         val birthday = Birthday(CalendarKind.LUNAR, month = 1, day = 1)
 
