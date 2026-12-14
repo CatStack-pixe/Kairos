@@ -56,15 +56,30 @@ The Android build requires Android SDK 36. On macOS with Xcode installed, build 
 bash gradlew jvmTest linkDebugFrameworkIosSimulatorArm64
 ```
 
-## Runtime Logs
+## Debug console
 
-Open **Settings → 运行日志** to filter by level, copy the visible entries, or
+Open **调试** at the right end of the bottom bar to filter by level, copy the visible entries, or
 clear the in-memory buffer. Levels are color-coded. Each line uses
 `[timestamp][level][module] message`. The app keeps the latest 1,000 entries for
 the current process; Android also writes them to Logcat under the `Kairos` tag.
 Android startup logs the model, OS/API version, app version, and timezone.
 Person form events record field names and validation/save steps, never entered
 field values.
+
+Tap a shortcut or type a command and press Send. The console accepts only built-in commands.
+
+| Command | Shortcut | Action |
+| --- | --- | --- |
+| `notify status` | 通知状态 | Check the current notification settings. |
+| `notify test` | 测试通知 | Post a local test notification. |
+| `notify live` | 灵动岛 | Start a 30-second Android countdown and request Live Update promotion on Android 16 or later. |
+| `notify cancel` | 撤销测试 | Remove only test notifications. |
+| `help` | 帮助 | List the available commands. |
+| `clear` | 清空日志 | Clear the in-memory log buffer. |
+
+The Android system decides whether to promote a countdown to a status chip. Older Android versions
+show a regular countdown notification. The iOS framework supports local notification tests.
+Dynamic Island presentation requires a Live Activity in a host app with a widget extension.
 
 ## Android Notification Surfaces
 

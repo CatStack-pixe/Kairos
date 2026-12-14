@@ -13,11 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -31,9 +30,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.LunarLeapPolicy
@@ -41,9 +39,12 @@ import com.infinity.kairos.domain.model.ReminderSyncResult
 import com.infinity.kairos.domain.model.ThemeMode
 import com.infinity.kairos.domain.model.ThemePreset
 import com.infinity.kairos.domain.platform.BackupFileGateway
+import com.infinity.kairos.feature.theme.AnimatedFormSection
+import com.infinity.kairos.feature.theme.presetColors
 import kotlinx.coroutines.launch
 
 private val reminderOffsets = listOf(0, 1, 3, 7, 14, 30)
+private val reminderTimePattern = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -51,12 +52,12 @@ fun SettingsScreen(
     preferences: AppPreferences,
     backupFileGateway: BackupFileGateway,
     reminderSyncResult: ReminderSyncResult,
-    onOpenLogs: () -> Unit,
     onPreferencesChanged: (AppPreferences) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val appearance = preferences.appearance
     val reminders = preferences.reminders
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf("") }
     var confirmReplace by remember { mutableStateOf(false) }
@@ -69,7 +70,7 @@ fun SettingsScreen(
             modifier = Modifier.padding(start = 16.dp, top = 16.dp),
             style = MaterialTheme.typography.titleMedium,
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -151,8 +152,9 @@ fun SettingsScreen(
                         ))
                     }
                 },
-                label = { Text("主色 HEX") },
+                label = { Text("主色") },
                 placeholder = { Text("#B95F50") },
+                isError = primaryHex.isNotBlank() && primaryHex.toArgbOrNull() == null,
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -166,8 +168,9 @@ fun SettingsScreen(
                         ))
                     }
                 },
-                label = { Text("辅助色 HEX") },
+                label = { Text("辅助色") },
                 placeholder = { Text("#52786C") },
+                isError = accentHex.isNotBlank() && accentHex.toArgbOrNull() == null,
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -183,12 +186,16 @@ fun SettingsScreen(
             title = "启用本地提醒",
             checked = reminders.enabled,
             onCheckedChange = {
+                if (!it) focusManager.clearFocus()
                 onPreferencesChanged(preferences.copy(
                     reminders = reminders.copy(enabled = it),
                 ))
             },
         )
-        if (reminders.enabled) {
+        var reminderTime by remember(reminders.localTime) {
+            mutableStateOf(reminders.localTime)
+        }
+        AnimatedFormSection(visible = reminders.enabled) {
             if (reminderSyncResult.notScheduledCount > 0) {
                 Text(
                     "${reminderSyncResult.notScheduledCount} 条提醒未能加入系统通知队列",
@@ -202,20 +209,19 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            var reminderTime by remember(reminders.localTime) {
-                mutableStateOf(reminders.localTime)
-            }
             OutlinedTextField(
                 value = reminderTime,
+                enabled = reminders.enabled,
                 onValueChange = { value ->
                     reminderTime = value.take(5)
-                    if (value.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))) {
+                    if (value.matches(reminderTimePattern)) {
                         onPreferencesChanged(preferences.copy(
                             reminders = reminders.copy(localTime = value),
                         ))
                     }
                 },
-                label = { Text("24 小时制") },
+                label = { Text("24 小时制（HH:mm）") },
+                isError = !reminderTime.matches(reminderTimePattern),
                 singleLine = true,
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
             )
@@ -231,6 +237,7 @@ fun SettingsScreen(
                 reminderOffsets.forEach { offset ->
                     FilterChip(
                         selected = offset in reminders.daysBefore,
+                        enabled = reminders.enabled,
                         onClick = {
                             val updated = if (offset in reminders.daysBefore) {
                                 reminders.daysBefore - offset
@@ -248,6 +255,7 @@ fun SettingsScreen(
             SettingSwitch(
                 title = "通知显示姓名",
                 checked = reminders.showPersonName,
+                enabled = reminders.enabled,
                 onCheckedChange = {
                     onPreferencesChanged(preferences.copy(
                         reminders = reminders.copy(showPersonName = it),
@@ -257,6 +265,7 @@ fun SettingsScreen(
             SettingSwitch(
                 title = "通知显示联系方式",
                 checked = reminders.showContactDetails,
+                enabled = reminders.enabled,
                 onCheckedChange = {
                     onPreferencesChanged(preferences.copy(
                         reminders = reminders.copy(showContactDetails = it),
@@ -299,7 +308,7 @@ fun SettingsScreen(
             modifier = Modifier.padding(start = 16.dp, top = 4.dp),
             style = MaterialTheme.typography.titleMedium,
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -341,19 +350,6 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-
-        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-        Text(
-            "诊断",
-            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        ListItem(
-            modifier = Modifier.clickable(onClick = onOpenLogs),
-            headlineContent = { Text("运行日志") },
-            supportingContent = { Text("查看、筛选并复制应用运行记录") },
-            trailingContent = { Text("查看", color = MaterialTheme.colorScheme.primary) },
-        )
     }
 
     if (confirmReplace) {
@@ -389,21 +385,16 @@ private fun SettingSwitch(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(title, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
-}
-
-private fun presetColors(preset: ThemePreset): List<Color> = when (preset) {
-    ThemePreset.CORAL_MINT -> listOf(Color(0xFFB95F50), Color(0xFF52786C), Color(0xFFC09455))
-    ThemePreset.LAVENDER_SAGE -> listOf(Color(0xFF776A8A), Color(0xFF637B68), Color(0xFFB17C67))
-    ThemePreset.SKY_APRICOT -> listOf(Color(0xFF557C99), Color(0xFF748169), Color(0xFFBC795F))
 }
 
 private fun String.toArgbOrNull(): Long? =

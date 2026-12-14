@@ -1,6 +1,9 @@
 package com.infinity.kairos.feature.people
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,19 +15,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +35,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.infinity.kairos.domain.model.Birthday
@@ -44,6 +54,8 @@ import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.platform.AvatarRemoteAddress
 import com.infinity.kairos.domain.platform.AvatarRemoteSource
 import com.infinity.kairos.domain.platform.AvatarStorage
+import com.infinity.kairos.feature.theme.AnimatedFormSection
+import com.infinity.kairos.feature.theme.KairosMotion
 import com.infinity.kairos.logging.KairosLogger
 import com.infinity.kairos.newPersonId
 import io.github.vinceglb.filekit.dialogs.FileKitType
@@ -53,6 +65,17 @@ import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
+
+private enum class EditorAction {
+    SAVE,
+    DELETE,
+}
+
+private enum class AvatarAction {
+    PICK,
+    QQ,
+    WECHAT,
+}
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,7 +91,7 @@ fun PersonEditorDialog(
 ) {
     var name by remember(initialPerson) { mutableStateOf(initialPerson?.displayName.orEmpty()) }
     val personId = remember(initialPerson) { initialPerson?.id ?: newPersonId() }
-    var isSaving by remember(initialPerson) { mutableStateOf(false) }
+    var editorAction by remember(initialPerson) { mutableStateOf<EditorAction?>(null) }
     var saveError by remember(initialPerson) { mutableStateOf("") }
     LaunchedEffect(initialPerson?.id) {
         KairosLogger.trace(
@@ -88,17 +111,16 @@ fun PersonEditorDialog(
         mutableStateOf(initialPerson?.avatarPath?.substringAfterLast('/')?.substringAfterLast('\\').orEmpty())
     }
     var avatarError by remember { mutableStateOf("") }
-    var isAvatarFetching by remember(initialPerson) { mutableStateOf(false) }
-    var isAvatarImporting by remember(initialPerson) { mutableStateOf(false) }
+    var avatarAction by remember(initialPerson) { mutableStateOf<AvatarAction?>(null) }
     val scope = rememberCoroutineScope()
 
     fun fetchAvatar(
-        source: String,
+        source: AvatarAction,
         fetch: suspend () -> ByteArray,
         onStored: () -> Unit = {},
     ) {
-        if (isSaving || isAvatarFetching || isAvatarImporting) return
-        isAvatarFetching = true
+        if (editorAction != null || avatarAction != null) return
+        avatarAction = source
         avatarError = ""
         KairosLogger.trace("PersonEditor", "remote avatar fetch started; source=$source")
         scope.launch {
@@ -107,7 +129,7 @@ fun PersonEditorDialog(
                 val storedPath = avatarStorage.write(personId, bytes)
                 avatarPath = storedPath
                 onStored()
-                avatarName = if (source == "QQ") "QQ 头像" else "微信头像"
+                avatarName = if (source == AvatarAction.QQ) "QQ 头像" else "微信头像"
                 KairosLogger.info("PersonEditor", "remote avatar fetched and stored; source=$source")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -115,7 +137,7 @@ fun PersonEditorDialog(
                 avatarError = "获取头像失败，请检查账号或网络后重试"
                 KairosLogger.error("PersonEditor", "remote avatar fetch failed; source=$source", error)
             } finally {
-                isAvatarFetching = false
+                avatarAction = null
             }
         }
     }
@@ -138,11 +160,11 @@ fun PersonEditorDialog(
                     avatarError = "头像读取失败，请重试"
                     KairosLogger.error("PersonEditor", "avatar selection failed", error)
                 } finally {
-                    isAvatarImporting = false
+                    avatarAction = null
                 }
             }
         } else {
-            isAvatarImporting = false
+            avatarAction = null
             KairosLogger.trace("PersonEditor", "avatar selection cancelled")
         }
     }
@@ -190,27 +212,50 @@ fun PersonEditorDialog(
         monthValue == 4 || monthValue == 6 || monthValue == 9 || monthValue == 11 -> 30
         else -> 31
     }
-    val valid = name.isNotBlank() &&
-        monthValue != null && monthValue in 1..12 &&
-        dayValue != null && dayValue in 1..maxBirthdayDay &&
-        (birthYear.isBlank() || birthYear.toIntOrNull()?.let { it in 1..9999 } == true)
+    val validMonth = monthValue != null && monthValue in 1..12
+    val validDay = dayValue != null && dayValue in 1..maxBirthdayDay
+    val validYear = birthYear.isBlank() || birthYear.toIntOrNull()?.let { it in 1..9999 } == true
+    val valid = name.isNotBlank() && validMonth && validDay && validYear
+    val dateError = when {
+        !validMonth && month.length == 2 -> "月份应为 1 到 12"
+        !validDay && day.length == 2 -> "日期应为 1 到 $maxBirthdayDay"
+        !validYear && birthYear.length == 4 -> "出生年应为 1 到 9999"
+        else -> null
+    }
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(dateError) {
+        shake.snapTo(0f)
+        if (dateError != null) {
+            shake.animateTo(0f, keyframes {
+                durationMillis = KairosMotion.FAST_MILLIS
+                -3f at 35
+                3f at 80
+                -1f at 115
+            })
+        }
+    }
 
     AlertDialog(
         onDismissRequest = {
-            if (!isSaving) {
+            if (editorAction == null) {
                 KairosLogger.trace("PersonEditor", "editor dismissed by system gesture")
                 onDismiss()
             }
         },
-        title = { Text(if (initialPerson == null) "添加生日" else "编辑生日") },
+        title = {
+            Column {
+                Text(if (initialPerson == null) "添加生日" else "编辑生日")
+                if (saveError.isNotBlank()) {
+                    FormError(saveError)
+                }
+            }
+        },
         text = {
+            val focusManager = LocalFocusManager.current
             Column(
                 modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (saveError.isNotBlank()) {
-                    Text(saveError, color = MaterialTheme.colorScheme.error)
-                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
@@ -219,22 +264,23 @@ fun PersonEditorDialog(
                         KairosLogger.trace("PersonEditor", "field changed: displayName")
                     },
                     label = { Text("姓名或昵称") },
+                    isError = name.isNotEmpty() && name.isBlank(),
                     singleLine = true,
                     modifier = numericInput,
                 )
                 Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Button(
-                        enabled = !isSaving && !isAvatarFetching && !isAvatarImporting,
+                        enabled = editorAction == null && avatarAction == null,
                         onClick = {
                             KairosLogger.trace("PersonEditor", "avatar picker launched")
-                            isAvatarImporting = true
+                            avatarAction = AvatarAction.PICK
                             avatarPicker.launch()
                         },
                     ) {
-                        Icon(Icons.Default.AddAPhoto, contentDescription = null)
+                        AvatarActionIcon(AvatarAction.PICK, avatarAction)
                         Text("选择头像", modifier = Modifier.padding(start = 8.dp))
                     }
                     Text(
@@ -245,7 +291,7 @@ fun PersonEditorDialog(
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
                         value = qqNumber,
@@ -258,18 +304,18 @@ fun PersonEditorDialog(
                             avatarError = ""
                         },
                         label = { Text("QQ 号") },
-                        enabled = !isAvatarFetching && !isAvatarImporting,
+                        enabled = avatarAction == null,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         enabled = AvatarRemoteAddress.isValidQqNumber(qqNumber) &&
-                            !isSaving && !isAvatarFetching && !isAvatarImporting,
+                            editorAction == null && avatarAction == null,
                         onClick = {
                             val requestedQqNumber = qqNumber
                             fetchAvatar(
-                                source = "QQ",
+                                source = AvatarAction.QQ,
                                 fetch = { avatarRemoteSource.fetchQqAvatar(requestedQqNumber) },
                                 onStored = {
                                     qqNumber = requestedQqNumber
@@ -279,20 +325,13 @@ fun PersonEditorDialog(
                             )
                         },
                     ) {
-                        if (isAvatarFetching) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null)
-                        }
+                        AvatarActionIcon(AvatarAction.QQ, avatarAction)
                         Text("绑定")
                     }
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
                         value = wechatAvatarUrl,
@@ -301,18 +340,18 @@ fun PersonEditorDialog(
                             avatarError = ""
                         },
                         label = { Text("微信头像 HTTPS 链接") },
-                        enabled = !isAvatarFetching && !isAvatarImporting,
+                        enabled = avatarAction == null,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         enabled = AvatarRemoteAddress.isAllowedWechatAvatarUrl(wechatAvatarUrl) &&
-                            !isSaving && !isAvatarFetching && !isAvatarImporting,
+                            editorAction == null && avatarAction == null,
                         onClick = {
                             val requestedUrl = wechatAvatarUrl
                             fetchAvatar(
-                                source = "WeChat",
+                                source = AvatarAction.WECHAT,
                                 fetch = { avatarRemoteSource.fetchWechatAvatar(requestedUrl) },
                                 onStored = {
                                     qqNumber = ""
@@ -321,11 +360,11 @@ fun PersonEditorDialog(
                             )
                         },
                     ) {
-                        Icon(Icons.Default.CloudDownload, contentDescription = "获取微信头像")
+                        AvatarActionIcon(AvatarAction.WECHAT, avatarAction)
                     }
                 }
                 if (avatarError.isNotBlank()) {
-                    Text(avatarError, color = MaterialTheme.colorScheme.error)
+                    FormError(avatarError)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CalendarKind.entries.forEach { kind ->
@@ -340,7 +379,10 @@ fun PersonEditorDialog(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.graphicsLayer { translationX = shake.value.dp.toPx() },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedTextField(
                         value = month,
                         onValueChange = {
@@ -349,6 +391,8 @@ fun PersonEditorDialog(
                             KairosLogger.trace("PersonEditor", "field changed: birthdayMonth")
                         },
                         label = { Text("月") },
+                        isError = month.isNotEmpty() && !validMonth,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -360,6 +404,8 @@ fun PersonEditorDialog(
                             KairosLogger.trace("PersonEditor", "field changed: birthdayDay")
                         },
                         label = { Text("日") },
+                        isError = day.isNotEmpty() && !validDay,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -372,11 +418,16 @@ fun PersonEditorDialog(
                         },
                         label = { Text("出生年") },
                         placeholder = { Text("选填") },
+                        isError = !validYear,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1.3f),
                     )
                 }
-                if (calendar == CalendarKind.LUNAR) {
+                if (dateError != null) {
+                    FormError(dateError)
+                }
+                AnimatedFormSection(visible = calendar == CalendarKind.LUNAR) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -384,15 +435,16 @@ fun PersonEditorDialog(
                         Text("闰月生日")
                         Switch(
                             checked = isLeapMonth,
+                            enabled = calendar == CalendarKind.LUNAR,
                             onCheckedChange = {
                                 KairosLogger.trace("PersonEditor", "lunar leap-month changed: $it")
                                 isLeapMonth = it
                             },
                         )
                     }
-                    if (isLeapMonth) {
+                    AnimatedFormSection(visible = isLeapMonth) {
                         Text("没有对应闰月时")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LunarLeapPolicy.entries.forEach { policy ->
                                 FilterChip(
                                     selected = leapPolicy == policy,
@@ -411,16 +463,18 @@ fun PersonEditorDialog(
                         }
                     }
                 }
-                if (calendar == CalendarKind.GREGORIAN && month == "2" && day == "29") {
+                AnimatedFormSection(
+                    visible = calendar == CalendarKind.GREGORIAN && monthValue == 2 && dayValue == 29,
+                ) {
                     Text("平年处理方式")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         February29Policy.entries.forEach { policy ->
                             FilterChip(
                                 selected = february29Policy == policy,
-                                    onClick = {
-                                        KairosLogger.trace("PersonEditor", "February 29 policy changed")
-                                        february29Policy = policy
-                                    },
+                                onClick = {
+                                    KairosLogger.trace("PersonEditor", "February 29 policy changed")
+                                    february29Policy = policy
+                                },
                                 label = {
                                     Text(if (policy == February29Policy.FEBRUARY_28) "2 月 28 日" else "3 月 1 日")
                                 },
@@ -449,6 +503,7 @@ fun PersonEditorDialog(
                 }
                 TextButton(
                     onClick = {
+                        if (showAdditionalInfo) focusManager.clearFocus()
                         showAdditionalInfo = !showAdditionalInfo
                         KairosLogger.trace(
                             "PersonEditor",
@@ -458,7 +513,7 @@ fun PersonEditorDialog(
                 ) {
                     Text(if (showAdditionalInfo) "收起额外信息" else "额外信息")
                 }
-                if (showAdditionalInfo) {
+                AnimatedFormSection(visible = showAdditionalInfo) {
                     OutlinedTextField(
                         value = fullName,
                         onValueChange = {
@@ -530,15 +585,15 @@ fun PersonEditorDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = valid && !isSaving && !isAvatarFetching && !isAvatarImporting,
+                enabled = valid && editorAction == null && avatarAction == null,
                 onClick = {
-                    if (!isSaving && !isAvatarFetching && !isAvatarImporting) {
+                    if (editorAction == null && avatarAction == null) {
                         KairosLogger.trace("PersonEditor", "save button clicked; form valid=$valid")
                         val birthday = Birthday(
                             calendar = calendar,
                             month = monthValue!!,
                             day = dayValue!!,
-                            isLeapMonth = isLeapMonth,
+                            isLeapMonth = calendar == CalendarKind.LUNAR && isLeapMonth,
                             lunarLeapPolicy = leapPolicy,
                             february29Policy = february29Policy,
                         )
@@ -564,7 +619,7 @@ fun PersonEditorDialog(
                                 },
                             circleIds = selectedCircleIds,
                         )
-                        isSaving = true
+                        editorAction = EditorAction.SAVE
                         saveError = ""
                         scope.launch {
                             try {
@@ -577,24 +632,24 @@ fun PersonEditorDialog(
                                 KairosLogger.error("PersonEditor", "save flow failed", error)
                                 saveError = "保存失败，请查看运行日志后重试"
                             } finally {
-                                isSaving = false
+                                editorAction = null
                             }
                         }
                     }
                 },
             ) {
-                Text(if (isSaving) "保存中…" else "保存")
+                Text(if (editorAction == EditorAction.SAVE) "保存中…" else "保存")
             }
         },
         dismissButton = {
             Row {
                 if (initialPerson != null) {
                     TextButton(
-                        enabled = !isSaving,
+                        enabled = editorAction == null,
                         onClick = {
-                            if (!isSaving) {
+                            if (editorAction == null) {
                                 KairosLogger.trace("PersonEditor", "delete button clicked")
-                                isSaving = true
+                                editorAction = EditorAction.DELETE
                                 saveError = ""
                                 scope.launch {
                                     try {
@@ -607,17 +662,20 @@ fun PersonEditorDialog(
                                         KairosLogger.error("PersonEditor", "delete flow failed", error)
                                         saveError = "删除失败，请查看运行日志后重试"
                                     } finally {
-                                        isSaving = false
+                                        editorAction = null
                                     }
                                 }
                             }
                         },
                     ) {
-                        Text("删除", color = MaterialTheme.colorScheme.error)
+                        Text(
+                            if (editorAction == EditorAction.DELETE) "删除中…" else "删除",
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
                 TextButton(
-                    enabled = !isSaving,
+                    enabled = editorAction == null,
                     onClick = {
                         KairosLogger.trace("PersonEditor", "cancel button clicked")
                         onDismiss()
@@ -628,4 +686,36 @@ fun PersonEditorDialog(
             }
         },
     )
+}
+
+@Composable
+private fun FormError(message: String) {
+    Text(
+        message,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun AvatarActionIcon(action: AvatarAction, activeAction: AvatarAction?) {
+    val label = when (action) {
+        AvatarAction.PICK -> "选择头像"
+        AvatarAction.QQ -> "绑定 QQ 头像"
+        AvatarAction.WECHAT -> "获取微信头像"
+    }
+    Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (activeAction == action) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp).semantics { contentDescription = label + "中" },
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                if (action == AvatarAction.PICK) Icons.Default.AddAPhoto else Icons.Default.CloudDownload,
+                contentDescription = if (action == AvatarAction.WECHAT) label else null,
+            )
+        }
+    }
 }

@@ -24,7 +24,7 @@ object ReminderPlanner {
 
         return buildList {
             people.forEach { person ->
-                for (year in today.year..minOf(today.year + 2, BirthdayCalculator.MAX_SUPPORTED_YEAR)) {
+                for (year in BirthdayCalculator.candidateYears(person.birthday, today.year, today.year + 2)) {
                     val birthdayDate = BirthdayCalculator.occurrenceForYear(person.birthday, year)
                         ?: continue
                     preferences.daysBefore.sorted().forEach { daysBefore ->

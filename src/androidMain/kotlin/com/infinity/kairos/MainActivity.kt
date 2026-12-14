@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             KairosLogger.trace("MainActivity", "repository created")
             val scheduler = AndroidReminderScheduler(this)
             reminderScheduler = scheduler
+            val notificationDebug = AndroidNotificationDebug(applicationContext)
             val avatarStorage = AndroidAvatarStorage(this)
             val avatarRemoteSource = AndroidAvatarRemoteSource()
             val backupGateway = AndroidBackupFileGateway(
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
                     backupGateway,
                     avatarStorage,
                     avatarRemoteSource,
+                    notificationDebug = notificationDebug,
                 )
             }
             KairosLogger.info("MainActivity", "onCreate completed")

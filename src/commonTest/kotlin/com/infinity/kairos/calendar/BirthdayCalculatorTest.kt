@@ -13,6 +13,11 @@ import kotlin.test.assertNull
 
 class BirthdayCalculatorTest {
     @Test
+    fun firstLunarDayShowsOnlyTheMonthName() {
+        assertEquals("正月", BirthdayCalculator.lunarDayLabel(LocalDate(2024, 2, 10)))
+    }
+
+    @Test
     fun convertsChineseNewYearToGregorianDate() {
         val birthday = Birthday(CalendarKind.LUNAR, month = 1, day = 1)
 
@@ -71,6 +76,27 @@ class BirthdayCalculatorTest {
             LocalDate(2027, 1, 2),
             BirthdayCalculator.nextOccurrence(birthday, LocalDate(2026, 12, 31)),
         )
+    }
+
+    @Test
+    fun januaryShowsThePreviousLunarYearsBirthday() {
+        val birthday = Birthday(CalendarKind.LUNAR, month = 12, day = 1)
+        val person = Person("p-1", "若依", birthday)
+        val date = LocalDate(2024, 1, 11)
+
+        assertEquals(date, BirthdayCalculator.nextOccurrence(birthday, LocalDate(2024, 1, 1)))
+        assertEquals(mapOf(date to listOf(person)), BirthdayCalculator.occurrencesInMonth(2024, 1, listOf(person)))
+    }
+
+    @Test
+    fun refreshingOnNewYearsDayKeepsPendingLunarReminders() {
+        val person = Person("p-1", "若依", Birthday(CalendarKind.LUNAR, month = 12, day = 1))
+        val preferences = ReminderPreferences(daysBefore = setOf(0, 1))
+        val before = ReminderPlanner.plan(listOf(person), preferences, LocalDate(2023, 12, 31), horizonDays = 20)
+        val after = ReminderPlanner.plan(listOf(person), preferences, LocalDate(2024, 1, 1), horizonDays = 20)
+
+        assertEquals(listOf(LocalDate(2024, 1, 10), LocalDate(2024, 1, 11)), before.map { it.date })
+        assertEquals(before, after)
     }
 
     @Test

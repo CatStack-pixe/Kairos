@@ -23,10 +23,16 @@ object BirthdayCalculator {
         }
     }
 
+    internal fun candidateYears(birthday: Birthday, startYear: Int, endYear: Int): IntRange {
+        // The previous lunar year can still have birthdays in January or February.
+        val first = if (birthday.calendar == CalendarKind.LUNAR) startYear - 1 else startYear
+        return maxOf(first, MIN_SUPPORTED_YEAR)..minOf(endYear, MAX_SUPPORTED_YEAR)
+    }
+
     fun nextOccurrence(birthday: Birthday, from: LocalDate): LocalDate? {
         if (from.year !in MIN_SUPPORTED_YEAR..MAX_SUPPORTED_YEAR) return null
 
-        for (year in from.year..MAX_SUPPORTED_YEAR) {
+        for (year in candidateYears(birthday, from.year, MAX_SUPPORTED_YEAR)) {
             val occurrence = occurrenceForYear(birthday, year)
             if (occurrence != null && occurrence >= from) return occurrence
         }
@@ -37,7 +43,7 @@ object BirthdayCalculator {
         if (date.year !in MIN_SUPPORTED_YEAR..MAX_SUPPORTED_YEAR) return null
         return runCatching {
             val lunar = SolarDay.fromYmd(date.year, date.month.ordinal + 1, date.day).getLunarDay()
-            if (lunar.day == 1) lunar.lunarMonth.toString() else lunar.getName()
+            if (lunar.day == 1) lunar.lunarMonth.getName() else lunar.getName()
         }.getOrNull()
     }
 
@@ -49,9 +55,11 @@ object BirthdayCalculator {
         if (year !in MIN_SUPPORTED_YEAR..MAX_SUPPORTED_YEAR || month !in 1..12) return emptyMap()
 
         return people.mapNotNull { person ->
-            occurrenceForYear(person.birthday, year)
-                ?.takeIf { it.month.ordinal + 1 == month }
-                ?.let { it to person }
+            candidateYears(person.birthday, year, year).firstNotNullOfOrNull { candidate ->
+                occurrenceForYear(person.birthday, candidate)
+                    ?.takeIf { it.year == year && it.month.ordinal + 1 == month }
+                    ?.let { it to person }
+            }
         }.groupBy({ it.first }, { it.second })
     }
 
