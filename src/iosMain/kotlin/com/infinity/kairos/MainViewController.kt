@@ -22,6 +22,7 @@ fun MainViewController() = run {
     val driver = NativeSqliteDriver(KairosDatabase.Schema, "kairos.db")
     val repository = SqlDelightKairosRepository(driver)
     val reminderScheduler = IosReminderScheduler()
+    val notificationDebug = IosNotificationDebug()
     val avatarStorage = IosAvatarStorage()
     val avatarRemoteSource = IosAvatarRemoteSource()
     val backupGateway = IosBackupFileGateway(
@@ -34,6 +35,7 @@ fun MainViewController() = run {
             backupGateway,
             avatarStorage,
             avatarRemoteSource,
+            notificationDebug = notificationDebug,
         )
     }
 }

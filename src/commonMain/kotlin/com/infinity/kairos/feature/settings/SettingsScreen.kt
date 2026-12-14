@@ -1,7 +1,6 @@
 package com.infinity.kairos.feature.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -54,7 +52,6 @@ fun SettingsScreen(
     preferences: AppPreferences,
     backupFileGateway: BackupFileGateway,
     reminderSyncResult: ReminderSyncResult,
-    onOpenLogs: () -> Unit,
     onPreferencesChanged: (AppPreferences) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -353,19 +350,6 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-
-        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-        Text(
-            "诊断",
-            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        ListItem(
-            modifier = Modifier.clickable(onClick = onOpenLogs),
-            headlineContent = { Text("运行日志") },
-            supportingContent = { Text("查看、筛选并复制应用运行记录") },
-            trailingContent = { Text("查看", color = MaterialTheme.colorScheme.primary) },
-        )
     }
 
     if (confirmReplace) {

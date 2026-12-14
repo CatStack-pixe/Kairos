@@ -31,7 +31,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 @Composable
-internal fun KairosTitle(showLogs: Boolean, today: LocalDate, birthdaysToday: Int) {
+internal fun KairosTitle(showConsole: Boolean, today: LocalDate, birthdaysToday: Int) {
     val intro = remember { Animatable(0f) }
     val burst = remember { Animatable(1f) }
     var celebrated by rememberSaveable { mutableStateOf<String?>(null) }
@@ -47,8 +47,8 @@ internal fun KairosTitle(showLogs: Boolean, today: LocalDate, birthdaysToday: In
             burst.snapTo(1f)
         }
     }
-    if (showLogs) {
-        Text("运行日志")
+    if (showConsole) {
+        Text("调试控制台", style = MaterialTheme.typography.titleLarge)
         return
     }
 
