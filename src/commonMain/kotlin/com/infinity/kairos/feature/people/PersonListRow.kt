@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,7 @@ import com.infinity.kairos.domain.model.CalendarKind
 import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.feature.theme.KairosMotion
+import com.infinity.kairos.feature.theme.LocalPanelColor
 import kotlinx.datetime.LocalDate
 
 @Composable
@@ -40,6 +43,13 @@ fun PersonListRow(
     modifier: Modifier = Modifier,
 ) {
     ListItem(
+        colors = ListItemDefaults.colors(
+            containerColor = if (LocalPanelColor.current == Color.Unspecified) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                Color.Transparent
+            },
+        ),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),

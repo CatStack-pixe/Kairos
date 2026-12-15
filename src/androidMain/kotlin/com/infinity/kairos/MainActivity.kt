@@ -1,12 +1,13 @@
 package com.infinity.kairos
 
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
-import com.infinity.kairos.data.SqlDelightKairosRepository
 import com.infinity.kairos.data.SqlDelightBackupGateway
+import com.infinity.kairos.data.SqlDelightKairosRepository
 import com.infinity.kairos.data.db.KairosDatabase
 import com.infinity.kairos.logging.KairosLogger
 import kotlinx.datetime.TimeZone
@@ -16,6 +17,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         AndroidLogSink.install()
         KairosLogger.info("MainActivity", "onCreate start")
         val appVersion = runCatching {

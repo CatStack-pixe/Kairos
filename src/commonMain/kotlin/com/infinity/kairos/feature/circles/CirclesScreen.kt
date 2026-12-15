@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import com.infinity.kairos.domain.model.Circle
 import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.feature.theme.KairosMotion
+import com.infinity.kairos.feature.theme.LocalPanelColor
+import com.infinity.kairos.feature.theme.photoPanel
 import com.infinity.kairos.newPersonId
 
 private val circleColors = listOf(
@@ -68,52 +71,57 @@ fun CirclesScreen(
     onSaveCircle: (Circle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val rowColor = if (LocalPanelColor.current == Color.Unspecified) MaterialTheme.colorScheme.surface else Color.Transparent
     var showDialog by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("圈子", style = MaterialTheme.typography.titleLarge)
-            IconButton(onClick = { showDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "新建圈子")
-            }
-        }
-        ListItem(
-            modifier = Modifier.clickable { onCircleSelected(null) },
-            headlineContent = { Text("全部生日") },
-            supportingContent = { Text("${people.size} 人") },
-            trailingContent = {
-                if (selectedCircleId == null) {
-                    Text("已选择", color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.photoPanel().fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("圈子", style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = { showDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "新建圈子")
                 }
-            },
-        )
-        circles.forEach { circle ->
-            val count = people.count { circle.id in it.circleIds }
+            }
             ListItem(
-                modifier = Modifier.clickable {
-                    onCircleSelected(if (selectedCircleId == circle.id) null else circle.id)
-                },
-                leadingContent = {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color(circle.colorArgb)),
-                    )
-                },
-                headlineContent = { Text(circle.name) },
-                supportingContent = { Text("$count 人") },
+                colors = ListItemDefaults.colors(containerColor = rowColor),
+                modifier = Modifier.clickable { onCircleSelected(null) },
+                headlineContent = { Text("全部生日") },
+                supportingContent = { Text("${people.size} 人") },
                 trailingContent = {
-                    if (selectedCircleId == circle.id) {
+                    if (selectedCircleId == null) {
                         Text("已选择", color = MaterialTheme.colorScheme.primary)
                     }
                 },
             )
+            circles.forEach { circle ->
+                val count = people.count { circle.id in it.circleIds }
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = rowColor),
+                    modifier = Modifier.clickable {
+                        onCircleSelected(if (selectedCircleId == circle.id) null else circle.id)
+                    },
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(circle.colorArgb)),
+                        )
+                    },
+                    headlineContent = { Text(circle.name) },
+                    supportingContent = { Text("$count 人") },
+                    trailingContent = {
+                        if (selectedCircleId == circle.id) {
+                            Text("已选择", color = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                )
+            }
         }
     }
     if (showDialog) {

@@ -9,6 +9,7 @@ data class KairosBackup(
     val circles: List<Circle>,
     val preferences: AppPreferences,
     val avatarBase64ByPersonId: Map<String, String> = emptyMap(),
+    val backgroundBase64: String? = null,
 ) {
     init {
         require(schemaVersion == CURRENT_SCHEMA_VERSION)

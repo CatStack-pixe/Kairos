@@ -1,5 +1,6 @@
 package com.infinity.kairos
 
+import com.infinity.kairos.domain.model.LivePreviewSettings
 import com.infinity.kairos.domain.platform.NotificationDebug
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.UserNotifications.UNAuthorizationStatusAuthorized
@@ -61,7 +62,7 @@ internal class IosNotificationDebug : NotificationDebug {
         }
     }
 
-    override suspend fun startLiveTest(): String =
+    override suspend fun startLiveTest(settings: LivePreviewSettings): String =
         "当前 iOS 宿主未接入实时活动，无法测试灵动岛。可改用普通通知测试。"
 
     override suspend fun cancelTests(): String {

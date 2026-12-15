@@ -17,16 +17,19 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,15 +40,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.infinity.kairos.calendar.BirthdayCalculator
 import com.infinity.kairos.calendar.ReminderPlanner
+import com.infinity.kairos.data.BackgroundStore
 import com.infinity.kairos.domain.model.AppPreferences
 import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.model.ReminderSyncResult
-import com.infinity.kairos.domain.platform.BackupFileGateway
-import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.domain.platform.AvatarRemoteSource
+import com.infinity.kairos.domain.platform.AvatarStorage
+import com.infinity.kairos.domain.platform.BackupFileGateway
 import com.infinity.kairos.domain.platform.NotificationDebug
 import com.infinity.kairos.domain.platform.ReminderScheduler
 import com.infinity.kairos.domain.repository.KairosRepository
@@ -59,16 +64,18 @@ import com.infinity.kairos.feature.settings.SettingsScreen
 import com.infinity.kairos.feature.theme.KairosMotion
 import com.infinity.kairos.feature.theme.KairosTheme
 import com.infinity.kairos.feature.theme.KairosTitle
+import com.infinity.kairos.feature.theme.LocalPanelColor
+import com.infinity.kairos.feature.theme.rememberBackgroundImage
 import com.infinity.kairos.feature.upcoming.UpcomingScreen
 import com.infinity.kairos.logging.KairosLogger
+import kotlin.random.Random
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-import kotlin.random.Random
 
 private enum class Destination(
     val label: String,
@@ -96,6 +103,8 @@ fun KairosApp(
     val preferences by remember(repository) { repository.observePreferences() }.collectAsState(initial = AppPreferences())
     var today by remember { mutableStateOf(Clock.System.todayIn(TimeZone.currentSystemDefault())) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    val backgrounds = remember(repository, avatarStorage) { BackgroundStore(repository, avatarStorage) }
+    val background = rememberBackgroundImage(preferences.appearance.backgroundPath, avatarStorage)
     val screenStates = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -168,11 +177,18 @@ fun KairosApp(
         KairosLogger.trace("Navigation", "screen=${destination.name}")
     }
 
-    KairosTheme(settings = preferences.appearance) {
+    KairosTheme(settings = preferences.appearance, wallpaper = background) {
+        val panel = LocalPanelColor.current
+        val colors = MaterialTheme.colorScheme
         Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.onBackground,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = if (panel == Color.Unspecified) colors.surface else panel,
+                    ),
                     title = {
                         KairosTitle(
                             showConsole = destination == Destination.CONSOLE,
@@ -183,7 +199,9 @@ fun KairosApp(
                 )
             },
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = if (panel == Color.Unspecified) colors.surfaceContainer else panel,
+                ) {
                     Destination.entries.forEach { item ->
                         val selected = destination == item
                         val iconScale by animateFloatAsState(
@@ -192,6 +210,11 @@ fun KairosApp(
                         )
                         NavigationBarItem(
                             selected = selected,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = colors.onPrimary,
+                                indicatorColor = colors.primary,
+                                selectedTextColor = colors.primary,
+                            ),
                             onClick = { destination = item },
                             icon = {
                                 Icon(
@@ -280,11 +303,24 @@ fun KairosApp(
                             preferences = preferences,
                             backupFileGateway = backupFileGateway,
                             reminderSyncResult = reminderSyncResult,
+                            backgroundImage = background?.image,
+                            photoColors = background?.colors,
+                            onReplaceBackground = backgrounds::replace,
+                            notificationDebug = notificationDebug,
                             onPreferencesChanged = { updated ->
-                                scope.launch { repository.savePreferences(updated) }
+                                scope.launch {
+                                    try {
+                                        backgrounds.savePreferences(updated)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        KairosLogger.error("Settings", "failed to save preferences", failure)
+                                        snackbar.showSnackbar("设置保存失败，请重试")
+                                    }
+                                }
                             },
                         )
-                        Destination.CONSOLE -> LogsScreen(notificationDebug)
+                        Destination.CONSOLE -> LogsScreen(notificationDebug, preferences.livePreview)
                     }
                 }
             }

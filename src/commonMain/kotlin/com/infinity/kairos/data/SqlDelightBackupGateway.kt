@@ -32,11 +32,14 @@ class SqlDelightBackupGateway(
                 }
             }
         }.toMap()
+        val preferences = repository.observePreferences().first()
+        val background = preferences.appearance.backgroundPath?.let { avatarStorage.read(it) }
         val backup = KairosBackup(
             people = people.map { it.copy(avatarPath = null) },
             circles = repository.observeCircles().first(),
-            preferences = repository.observePreferences().first(),
+            preferences = preferences.copy(appearance = preferences.appearance.copy(backgroundPath = null)),
             avatarBase64ByPersonId = avatars,
+            backgroundBase64 = background?.let { Base64.encode(it) },
         )
         json.encodeToString(backup)
     }
@@ -49,45 +52,56 @@ class SqlDelightBackupGateway(
     @OptIn(ExperimentalEncodingApi::class)
     private suspend fun importSnapshot(jsonText: String, replaceExisting: Boolean) {
         val backup = json.decodeFromString<KairosBackup>(jsonText)
+        val previous = repository.observePreferences().first().appearance
         val existingPeople = repository.observePeople().first()
         val existingPeopleById = existingPeople.associateBy(Person::id)
+        val background = backup.backgroundBase64?.let { encoded ->
+            require(encoded.length <= ((MAX_BACKGROUND_BYTES + 2) / 3) * 4) { "Background image too large" }
+            Base64.decode(encoded)
+        }
         val decodedAvatars = backup.avatarBase64ByPersonId.mapValues { (_, encoded) ->
             Base64.decode(encoded)
         }
-        val stagedAvatarPaths = mutableListOf<String>()
+        val staged = StagedImages(avatarStorage)
+        val obsolete = existingPeople.mapNotNullTo(mutableSetOf(), Person::avatarPath)
+        previous.backgroundPath?.let(obsolete::add)
 
         try {
+            // Only a newly staged file or an existing local reference can supply the path.
+            val incoming = backup.preferences.appearance
+            val appearance = when {
+                background != null -> incoming.copy(backgroundPath = staged.writeBackground(background))
+                replaceExisting || previous.backgroundPath == null -> incoming.copy(backgroundPath = null)
+                else -> incoming.copy(backgroundPath = previous.backgroundPath, background = previous.background)
+            }
+            appearance.backgroundPath?.let(obsolete::remove)
             val restoredPeople = backup.people.map { person ->
                 val avatarPath = when {
-                    decodedAvatars.containsKey(person.id) -> {
-                        avatarStorage.write(person.id, decodedAvatars.getValue(person.id))
-                            .also(stagedAvatarPaths::add)
-                    }
+                    decodedAvatars.containsKey(person.id) -> staged.write(person.id, decodedAvatars.getValue(person.id))
                     !replaceExisting -> existingPeopleById[person.id]?.avatarPath
                     else -> null
                 }
+                avatarPath?.let(obsolete::remove)
                 person.copy(avatarPath = avatarPath)
+            }
+            if (!replaceExisting) {
+                val incomingIds = restoredPeople.mapTo(mutableSetOf(), Person::id)
+                existingPeople.forEach { person ->
+                    if (person.id !in incomingIds) person.avatarPath?.let(obsolete::remove)
+                }
             }
 
             repository.restoreSnapshot(
                 people = restoredPeople,
                 circles = backup.circles,
-                preferences = backup.preferences,
+                preferences = backup.preferences.copy(appearance = appearance),
                 replaceExisting = replaceExisting,
             )
         } catch (failure: Throwable) {
-            stagedAvatarPaths.forEach { path -> runCatching { avatarStorage.delete(path) } }
+            staged.rollback()
             throw failure
         }
 
-        val replacedAvatarPaths = existingPeople.mapNotNull { existing ->
-            val incoming = backup.people.firstOrNull { it.id == existing.id }
-            val avatarChanged = replaceExisting || (incoming != null && incoming.id in decodedAvatars)
-            existing.avatarPath.takeIf { avatarChanged }
-        }
-        replacedAvatarPaths
-            .filterNot { it in stagedAvatarPaths }
-            .distinct()
-            .forEach { path -> runCatching { avatarStorage.delete(path) } }
+        obsolete.forEach { avatarStorage.deleteImage(it) }
     }
 }
