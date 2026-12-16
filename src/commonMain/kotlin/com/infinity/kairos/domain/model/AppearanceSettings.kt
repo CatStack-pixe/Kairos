@@ -22,4 +22,6 @@ data class AppearanceSettings(
     val preset: ThemePreset = ThemePreset.CORAL_MINT,
     val customPrimaryArgb: Long? = null,
     val customAccentArgb: Long? = null,
+    val backgroundPath: String? = null,
+    val background: BackgroundSettings = BackgroundSettings(),
 )

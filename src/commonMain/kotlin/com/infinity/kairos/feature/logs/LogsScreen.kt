@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.infinity.kairos.domain.model.LivePreviewSettings
 import com.infinity.kairos.domain.platform.NotificationDebug
+import com.infinity.kairos.feature.theme.photoPanel
 import com.infinity.kairos.logging.KairosLogger
 import com.infinity.kairos.logging.LogLevel
 import kotlinx.coroutines.launch
@@ -64,7 +66,11 @@ private fun logLevelColor(level: LogLevel): Color = when (level) {
 
 @Composable
 @Suppress("DEPRECATION")
-fun LogsScreen(notificationDebug: NotificationDebug, modifier: Modifier = Modifier) {
+fun LogsScreen(
+    notificationDebug: NotificationDebug,
+    livePreview: LivePreviewSettings,
+    modifier: Modifier = Modifier,
+) {
     val entries by KairosLogger.entries.collectAsState()
     val clipboard = LocalClipboardManager.current
     var selectedLevel by rememberSaveable { mutableStateOf<String?>(null) }
@@ -74,7 +80,7 @@ fun LogsScreen(notificationDebug: NotificationDebug, modifier: Modifier = Modifi
     }
 
     Column(
-        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier.fillMaxSize().imePadding().photoPanel().padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -158,13 +164,14 @@ fun LogsScreen(notificationDebug: NotificationDebug, modifier: Modifier = Modifi
                 }
             }
         }
-        CommandBar(notificationDebug, response, onResponse = { response = it })
+        CommandBar(notificationDebug, livePreview, response, onResponse = { response = it })
     }
 }
 
 @Composable
 private fun CommandBar(
     notificationDebug: NotificationDebug,
+    livePreview: LivePreviewSettings,
     response: String,
     onResponse: (String) -> Unit,
 ) {
@@ -185,7 +192,7 @@ private fun CommandBar(
         onResponse("正在执行 ${command.command}…")
         scope.launch {
             try {
-                onResponse(command.execute(notificationDebug))
+                onResponse(command.execute(notificationDebug, livePreview))
             } finally {
                 running = false
             }

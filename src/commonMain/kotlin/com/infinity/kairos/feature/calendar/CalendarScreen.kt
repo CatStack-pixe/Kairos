@@ -63,6 +63,7 @@ import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.feature.people.PersonAvatar
 import com.infinity.kairos.feature.people.PersonListRow
 import com.infinity.kairos.feature.theme.KairosMotion
+import com.infinity.kairos.feature.theme.photoPanel
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
@@ -90,24 +91,28 @@ fun CalendarScreen(
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 88.dp),
     ) {
-        MonthHeader(
-            month = month,
-            onShift = shiftMonth,
-            onToday = { onDateSelected(today) },
-        )
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
-                Text(
-                    label,
-                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+        Column(Modifier.photoPanel().fillMaxWidth()) {
+            MonthHeader(
+                month = month,
+                onShift = shiftMonth,
+                onToday = { onDateSelected(today) },
+            )
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                    Text(
+                        label,
+                        modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
             }
+            MonthGrid(page, selectedDate, today, avatarStorage, shiftMonth, onDateSelected)
         }
-        MonthGrid(page, selectedDate, today, avatarStorage, shiftMonth, onDateSelected)
-        BirthdayDetails(selectedDate, page.birthdays[selectedDate].orEmpty(), avatarStorage, onEditPerson)
+        Column(Modifier.photoPanel().fillMaxWidth().padding(bottom = 6.dp)) {
+            BirthdayDetails(selectedDate, page.birthdays[selectedDate].orEmpty(), avatarStorage, onEditPerson)
+        }
     }
 }
 
@@ -283,7 +288,7 @@ private fun CalendarDayCell(
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, tween(KairosMotion.PRESS_MILLIS))
     val selection by animateFloatAsState(if (selected) 1f else 0f, tween(KairosMotion.FAST_MILLIS))
     val colors = MaterialTheme.colorScheme
-    val background = if (birthdays.isEmpty()) colors.background else colors.secondaryContainer
+    val background = if (birthdays.isEmpty()) colors.primaryContainer.copy(alpha = 0f) else colors.secondaryContainer
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier

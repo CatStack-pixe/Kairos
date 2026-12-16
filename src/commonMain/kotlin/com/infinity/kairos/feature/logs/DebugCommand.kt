@@ -1,5 +1,6 @@
 package com.infinity.kairos.feature.logs
 
+import com.infinity.kairos.domain.model.LivePreviewSettings
 import com.infinity.kairos.domain.platform.NotificationDebug
 import com.infinity.kairos.logging.KairosLogger
 import kotlinx.coroutines.CancellationException
@@ -13,12 +14,15 @@ internal enum class DebugCommand(val command: String, val label: String, vararg 
     CLEAR("clear", "清空日志", "清空"),
     ;
 
-    suspend fun execute(notifications: NotificationDebug): String {
+    suspend fun execute(
+        notifications: NotificationDebug,
+        livePreview: LivePreviewSettings = LivePreviewSettings(),
+    ): String {
         return try {
             val result = when (this) {
                 STATUS -> notifications.status()
                 TEST -> notifications.postTest()
-                LIVE -> notifications.startLiveTest()
+                LIVE -> notifications.startLiveTest(livePreview)
                 CANCEL -> notifications.cancelTests()
                 HELP -> return helpText
                 CLEAR -> {

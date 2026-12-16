@@ -2,6 +2,7 @@ package com.infinity.kairos.feature.upcoming
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +24,7 @@ import com.infinity.kairos.domain.model.Person
 import com.infinity.kairos.domain.platform.AvatarStorage
 import com.infinity.kairos.feature.people.PersonListRow
 import com.infinity.kairos.feature.theme.KairosMotion
+import com.infinity.kairos.feature.theme.photoPanel
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 
@@ -60,28 +62,30 @@ fun UpcomingScreen(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item {
-            Text(
-                "即将到来",
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = selectedCircleId == null,
-                    onClick = { onCircleSelected(null) },
-                    label = { Text("全部") },
+            Column(Modifier.photoPanel().fillMaxWidth()) {
+                Text(
+                    "即将到来",
+                    modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+                    style = MaterialTheme.typography.titleLarge,
                 )
-                circles.forEach { circle ->
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     FilterChip(
-                        selected = selectedCircleId == circle.id,
-                        onClick = {
-                            onCircleSelected(if (selectedCircleId == circle.id) null else circle.id)
-                        },
-                        label = { Text(circle.name) },
+                        selected = selectedCircleId == null,
+                        onClick = { onCircleSelected(null) },
+                        label = { Text("全部") },
                     )
+                    circles.forEach { circle ->
+                        FilterChip(
+                            selected = selectedCircleId == circle.id,
+                            onClick = {
+                                onCircleSelected(if (selectedCircleId == circle.id) null else circle.id)
+                            },
+                            label = { Text(circle.name) },
+                        )
+                    }
                 }
             }
         }
@@ -90,7 +94,7 @@ fun UpcomingScreen(
             item {
                 Text(
                     if (selectedCircleId == null) "还没有生日记录" else "这个圈子暂无生日记录",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                    modifier = Modifier.photoPanel().fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -106,7 +110,7 @@ fun UpcomingScreen(
                         fadeInSpec = tween(KairosMotion.FAST_MILLIS),
                         placementSpec = tween(KairosMotion.SPATIAL_MILLIS),
                         fadeOutSpec = tween(KairosMotion.FAST_MILLIS),
-                    ),
+                    ).photoPanel(),
                 )
             }
         }

@@ -10,6 +10,21 @@ import kotlin.test.assertTrue
 
 class KairosThemeTest {
     @Test
+    fun photoColorsOverrideManualSeedsOnlyWhileActive() {
+        val manual = AppearanceSettings(customPrimaryArgb = 0xFFFF0000, customAccentArgb = 0xFF107744)
+        val palette = listOf(Color(0xFF0863B2), Color(0xFF7A318A), Color(0xFF836638))
+        for (dark in listOf(false, true)) {
+            val themed = kairosColors(manual, dark, palette)
+            val original = kairosColors(manual, dark)
+            assertTrue(themed.primary.blue > themed.primary.red)
+            assertTrue(original.primary.red > original.primary.blue)
+            assertNotEquals(original.secondaryContainer, themed.secondaryContainer)
+            assertReadable(themed.primary, themed.surface)
+            assertReadable(themed.onPrimary, themed.primary)
+        }
+    }
+
+    @Test
     fun customColorsUpdateSelectedAndBirthdayBackgrounds() {
         for (dark in listOf(false, true)) {
             val settings = AppearanceSettings()

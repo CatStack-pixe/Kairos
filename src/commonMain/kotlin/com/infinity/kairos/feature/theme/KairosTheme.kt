@@ -2,14 +2,19 @@ package com.infinity.kairos.feature.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -31,8 +36,9 @@ private val kairosTypography = Typography().run {
 }
 
 @Composable
-fun KairosTheme(
+internal fun KairosTheme(
     settings: AppearanceSettings,
+    wallpaper: Wallpaper?,
     content: @Composable () -> Unit,
 ) {
     val dark = when (settings.mode) {
@@ -40,23 +46,41 @@ fun KairosTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors = remember(settings, dark) { kairosColors(settings, dark) }
-    MaterialTheme(colorScheme = colors.animated(), typography = kairosTypography, content = content)
+    val visible = wallpaper?.takeIf { settings.background.enabled }
+    val palette = visible?.colors?.takeIf { settings.background.matchColors }
+    val colors = remember(settings, dark, palette) { kairosColors(settings, dark, palette) }.animated()
+    val panel = if (visible != null) {
+        colors.surfaceContainerLow.copy(alpha = settings.background.panelOpacity / 100f)
+    } else {
+        Color.Unspecified
+    }
+    MaterialTheme(colorScheme = colors, typography = kairosTypography) {
+        CompositionLocalProvider(LocalPanelColor provides panel) {
+            Box(Modifier.fillMaxSize().background(colors.background)) {
+                if (visible != null) BackgroundImage(visible.image, settings.background, Modifier.fillMaxSize())
+                content()
+            }
+        }
+    }
 }
 
-internal fun kairosColors(settings: AppearanceSettings, dark: Boolean): ColorScheme {
-    val (primarySeed, secondarySeed, tertiarySeed) = presetColors(settings.preset)
+internal fun kairosColors(
+    settings: AppearanceSettings,
+    dark: Boolean,
+    photoColors: List<Color>? = null,
+): ColorScheme {
+    val (primarySeed, secondarySeed, tertiarySeed) = photoColors ?: presetColors(settings.preset)
     val surface = if (dark) Color(0xFF202321) else Color(0xFFFFFEFC)
     val ink = surface.ink()
-    val primary = settings.customPrimaryArgb?.let(::Color) ?: primarySeed
-    val secondary = settings.customAccentArgb?.let(::Color) ?: secondarySeed
+    val primary = if (photoColors != null) primarySeed else settings.customPrimaryArgb?.let(::Color) ?: primarySeed
+    val secondary = if (photoColors != null) secondarySeed else settings.customAccentArgb?.let(::Color) ?: secondarySeed
 
     fun Color.tint(amount: Float) = copy(alpha = amount).compositeOver(surface)
 
     // Custom hex colors can be as pale as the surface itself.
     fun Color.readable(): Color {
         val seed = copy(alpha = 1f)
-        val target = if (dark) 7f else 4.5f
+        val target = if (dark) 7f else if (photoColors != null) 5.6f else 4.5f
         for (step in 0..20) {
             val color = ink.copy(alpha = step / 20f).compositeOver(seed)
             if (color.contrast(surface) >= target) return color

@@ -9,10 +9,28 @@ Kairos is an offline-first birthday calendar for Android and iOS, built with Kot
 - People records with contact details, notes, custom fields, and circle membership.
 - Local avatar files shown in birthday rows and calendar cells, with image data included in backups. A saved QQ avatar binding refreshes on app launch and every 24 hours while the app is running; paste a WeChat avatar URL from `qlogo.cn` or choose an image for a non-refreshing local avatar. QQ numbers are not used to look up WeChat profiles.
 - Local reminders with configurable lead time, time, and notification privacy.
-- Low-saturation theme presets, custom colors, and system/light/dark modes.
+- Full-screen photo backgrounds with automatic color extraction, manual palettes, and system/light/dark modes.
 - Local SQLite storage; no account or server required.
 
 The package name and Android application ID are `com.infinity.kairos`.
+
+## Installation
+
+Download the signed Android APK from [GitHub Releases](https://github.com/CatStack-pixe/Kairos/releases/latest).
+The first official release uses a dedicated signing key. If you already run a debug build,
+export a backup from **设置 → 数据备份** and confirm that the file was saved outside the app
+before uninstalling the debug build. Install the signed APK and restore your backup.
+
+## Appearance
+
+In **设置 → 全屏背景**, pick a local image up to 32 MB. Kairos keeps a JPEG copy with
+a maximum edge of 2,048 pixels. Backups include that copy, so treat exports as private.
+**调整效果** controls blur, opacity, brightness, saturation, zoom, position and panel opacity.
+Older Android versions approximate blur by downsampling.
+
+**从图片取色** adapts controls to the selected image. Turn it off to use presets or edit the
+primary and accent colors with the picker or a six-digit HEX value. Manual colors are retained
+while automatic colors are active.
 
 ## Source Layout
 
@@ -72,12 +90,13 @@ Tap a shortcut or type a command and press Send. The console accepts only built-
 | --- | --- | --- |
 | `notify status` | 通知状态 | Check the current notification settings. |
 | `notify test` | 测试通知 | Post a local test notification. |
-| `notify live` | 灵动岛 | Start a 30-second Android countdown and request Live Update promotion on Android 16 or later. |
+| `notify live` | 灵动岛 | Request a Live Update using the mode and duration from **设置 → 灵动岛预览**. |
 | `notify cancel` | 撤销测试 | Remove only test notifications. |
 | `help` | 帮助 | List the available commands. |
 | `clear` | 清空日志 | Clear the in-memory log buffer. |
 
-The Android system decides whether to promote a countdown to a status chip. Older Android versions
+Choose a compact icon or a countdown and set the duration from 5 to 120 seconds (default 30).
+Android 16 and later decide whether to promote a notification to a status chip. Older Android versions
 show a regular countdown notification. The iOS framework supports local notification tests.
 Dynamic Island presentation requires a Live Activity in a host app with a widget extension.
 
