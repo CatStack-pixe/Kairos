@@ -38,14 +38,21 @@ import androidx.compose.ui.unit.dp
 import com.infinity.kairos.domain.model.ThemeMode
 import com.infinity.kairos.feature.theme.AnimatedFormSection
 import com.infinity.kairos.feature.theme.LocalPanelColor
+import com.infinity.kairos.feature.theme.LocalPhotoPanelBackdrop
+import com.infinity.kairos.feature.theme.photoBackdrop
 
 @Composable
 internal fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
     val panel = LocalPanelColor.current
+    val hasPhotoBackdrop = LocalPhotoPanelBackdrop.current != null
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).photoBackdrop(),
         shape = RoundedCornerShape(20.dp),
-        color = if (panel == Color.Unspecified) MaterialTheme.colorScheme.surface else panel,
+        color = if (hasPhotoBackdrop) Color.Transparent else if (panel == Color.Unspecified) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            panel
+        },
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(content = content)

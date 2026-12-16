@@ -17,16 +17,18 @@ The package name and Android application ID are `com.infinity.kairos`.
 ## Installation
 
 Download the signed Android APK from [GitHub Releases](https://github.com/CatStack-pixe/Kairos/releases/latest).
-The first official release uses a dedicated signing key. If you already run a debug build,
+Official releases use the dedicated Kairos signing key. If you are moving from a debug build,
 export a backup from **设置 → 数据备份** and confirm that the file was saved outside the app
-before uninstalling the debug build. Install the signed APK and restore your backup.
+before uninstalling the debug build. Install the signed APK and restore your backup. Later official
+releases signed with the same key install as in-place updates.
 
 ## Appearance
 
 In **设置 → 全屏背景**, pick a local image up to 32 MB. Kairos keeps a JPEG copy with
 a maximum edge of 2,048 pixels. Backups include that copy, so treat exports as private.
-**调整效果** controls blur, opacity, brightness, saturation, zoom, position and panel opacity.
-Older Android versions approximate blur by downsampling.
+**调整效果** controls card blur and opacity, photo brightness and saturation, zoom (50–300%), and
+position. The photo stays clear while the cards, top bar, and bottom bar let it show through.
+Zooming out fills empty space with a softened version of the same photo.
 
 **从图片取色** adapts controls to the selected image. Turn it off to use presets or edit the
 primary and accent colors with the picker or a six-digit HEX value. Manual colors are retained
@@ -62,11 +64,9 @@ as `Kairos-v0.1.0-<short-hash>.apk`. The output directory identifies the
 variant. Supply `-PgitHash=<hash>` when building from a source archive without
 Git metadata.
 
-Install the APK from `build/outputs/apk/debug/`; the debug variant is signed
-with Android's debug key. The release variant is unsigned until release signing
-credentials are configured, so it cannot be installed as-is. `gradlew build`
-may produce both variants; do not select the APK under `release/` for local
-installation.
+The debug APK under `build/outputs/apk/debug/` is signed with Android's debug key.
+`assembleRelease` produces an unsigned build artifact, which must be signed before installation.
+Use the signed APK attached to GitHub Releases for normal installation and updates.
 
 The Android build requires Android SDK 36. On macOS with Xcode installed, build the iOS simulator framework with:
 

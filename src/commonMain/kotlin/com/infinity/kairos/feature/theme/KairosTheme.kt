@@ -13,11 +13,19 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import com.infinity.kairos.domain.model.AppearanceSettings
 import com.infinity.kairos.domain.model.ThemeMode
@@ -49,14 +57,43 @@ internal fun KairosTheme(
     val visible = wallpaper?.takeIf { settings.background.enabled }
     val palette = visible?.colors?.takeIf { settings.background.matchColors }
     val colors = remember(settings, dark, palette) { kairosColors(settings, dark, palette) }.animated()
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var viewportOrigin by remember { mutableStateOf(Offset.Zero) }
+    val layoutDirection = LocalLayoutDirection.current
     val panel = if (visible != null) {
         colors.surfaceContainerLow.copy(alpha = settings.background.panelOpacity / 100f)
     } else {
         Color.Unspecified
     }
+    val panelImage = visible?.let { softenedImage(it.image, settings.background.panelBlur) }
+    val photoPanelBackdrop = panelImage?.takeIf { viewportSize.width > 0 && viewportSize.height > 0 }?.let {
+        val imageSettings = settings.background
+        PhotoPanelBackdrop(
+            image = it,
+            sourceSize = IntSize(visible.image.width, visible.image.height),
+            viewportSize = viewportSize,
+            viewportOrigin = viewportOrigin,
+            tint = colors.surfaceContainerLow,
+            colorFilter = photoColorFilter(imageSettings),
+            opacity = settings.background.panelOpacity / 100f,
+            blurStrength = imageSettings.panelBlur,
+            zoom = settings.background.zoom,
+            horizontal = settings.background.horizontal,
+            vertical = settings.background.vertical,
+            layoutDirection = layoutDirection,
+        )
+    }
     MaterialTheme(colorScheme = colors, typography = kairosTypography) {
-        CompositionLocalProvider(LocalPanelColor provides panel) {
-            Box(Modifier.fillMaxSize().background(colors.background)) {
+        CompositionLocalProvider(
+            LocalPanelColor provides panel,
+            LocalPhotoPanelBackdrop provides photoPanelBackdrop,
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(colors.background).onGloballyPositioned {
+                    viewportSize = it.size
+                    viewportOrigin = it.positionInRoot()
+                },
+            ) {
                 if (visible != null) BackgroundImage(visible.image, settings.background, Modifier.fillMaxSize())
                 content()
             }

@@ -22,6 +22,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -42,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import com.infinity.kairos.calendar.BirthdayCalculator
 import com.infinity.kairos.calendar.ReminderPlanner
 import com.infinity.kairos.data.BackgroundStore
@@ -65,6 +67,7 @@ import com.infinity.kairos.feature.theme.KairosMotion
 import com.infinity.kairos.feature.theme.KairosTheme
 import com.infinity.kairos.feature.theme.KairosTitle
 import com.infinity.kairos.feature.theme.LocalPanelColor
+import com.infinity.kairos.feature.theme.photoBackdrop
 import com.infinity.kairos.feature.theme.rememberBackgroundImage
 import com.infinity.kairos.feature.upcoming.UpcomingScreen
 import com.infinity.kairos.logging.KairosLogger
@@ -186,8 +189,10 @@ fun KairosApp(
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
+                    modifier = Modifier.photoBackdrop(),
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = if (panel == Color.Unspecified) colors.surface else panel,
+                        containerColor = if (panel == Color.Unspecified) colors.surface else Color.Transparent,
+                        scrolledContainerColor = if (panel == Color.Unspecified) colors.surface else Color.Transparent,
                     ),
                     title = {
                         KairosTitle(
@@ -200,7 +205,9 @@ fun KairosApp(
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = if (panel == Color.Unspecified) colors.surfaceContainer else panel,
+                    modifier = Modifier.photoBackdrop(),
+                    containerColor = if (panel == Color.Unspecified) colors.surfaceContainer else Color.Transparent,
+                    tonalElevation = if (panel == Color.Unspecified) NavigationBarDefaults.Elevation else 0.dp,
                 ) {
                     Destination.entries.forEach { item ->
                         val selected = destination == item
