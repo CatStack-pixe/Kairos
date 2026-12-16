@@ -43,7 +43,7 @@ class BackgroundStoreTest {
         store.replace(image)
         val current = repository.preferences.appearance
         assertTrue(current.background.enabled)
-        assertEquals(19, current.background.blurDp)
+        assertEquals(19, current.background.panelBlur)
         assertContentEquals(image, storage.files[current.backgroundPath])
         assertFalse("old.img" in storage.files)
 
@@ -167,7 +167,7 @@ class BackgroundStoreTest {
         var preferences = AppPreferences(
             appearance = AppearanceSettings(
                 backgroundPath = "old.img",
-                background = BackgroundSettings(enabled = false, blurDp = 19),
+                background = BackgroundSettings(enabled = false, panelBlur = 19),
             ),
         )
         var failSave = false

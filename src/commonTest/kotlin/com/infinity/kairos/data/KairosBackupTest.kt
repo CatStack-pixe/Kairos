@@ -1,6 +1,7 @@
 package com.infinity.kairos.data
 
 import com.infinity.kairos.domain.model.AppPreferences
+import com.infinity.kairos.domain.model.BackgroundSettings
 import com.infinity.kairos.domain.model.Birthday
 import com.infinity.kairos.domain.model.CalendarKind
 import com.infinity.kairos.domain.model.KairosBackup
@@ -41,6 +42,17 @@ class KairosBackupTest {
 
         assertEquals(null, restored.qqAvatarNumber)
         assertEquals(null, restored.avatarLastFetchedAtEpochMillis)
+    }
+
+    @Test
+    fun previousPhotoOpacitySettingStillDecodesAsLegacyData() {
+        val restored = Json.decodeFromString<BackgroundSettings>(
+            "{\"opacity\":24,\"panelOpacity\":68,\"blurDp\":7}",
+        )
+
+        assertEquals(24, restored.legacyImageOpacity)
+        assertEquals(68, restored.panelOpacity)
+        assertEquals(7, restored.panelBlur)
     }
 
     @Test
