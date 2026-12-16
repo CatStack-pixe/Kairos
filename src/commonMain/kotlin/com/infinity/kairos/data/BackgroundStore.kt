@@ -63,7 +63,7 @@ internal class StagedImages(private val storage: AvatarStorage) {
     private val paths = mutableListOf<String>()
 
     suspend fun writeBackground(bytes: ByteArray): String {
-        require(isValidBackground(bytes)) { "Invalid background image" }
+        require(isValidBackground(bytes) && canDecodeBackground(bytes)) { "Invalid background image" }
         return write("background", bytes)
     }
 

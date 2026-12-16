@@ -42,22 +42,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.infinity.kairos.data.MAX_BACKGROUND_EDGE
-import com.infinity.kairos.data.isValidBackground
+import com.infinity.kairos.data.prepareBackground
 import com.infinity.kairos.domain.model.AppearanceSettings
 import com.infinity.kairos.domain.model.BackgroundSettings
 import com.infinity.kairos.feature.theme.BackgroundImage
-import io.github.vinceglb.filekit.FileKit
-import io.github.vinceglb.filekit.compressImage
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
-import io.github.vinceglb.filekit.size
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.decodeToImageBitmap
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -95,18 +90,7 @@ internal fun BackgroundSection(
 
     val picker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
         if (file != null) {
-            update {
-                require(file.size() <= 32L * 1024 * 1024)
-                val bytes = FileKit.compressImage(
-                    file = file,
-                    quality = 90,
-                    maxWidth = MAX_BACKGROUND_EDGE,
-                    maxHeight = MAX_BACKGROUND_EDGE,
-                )
-                require(isValidBackground(bytes))
-                bytes.decodeToImageBitmap()
-                bytes
-            }
+            update { prepareBackground(file) }
         }
     }
 

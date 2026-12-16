@@ -114,6 +114,25 @@ class BackgroundStoreTest {
     }
 
     @Test
+    fun truncatedBackupImageCannotReplaceTheCurrentPhoto() = runBlocking {
+        store.replace(image)
+        val previous = repository.preferences
+        val path = requireNotNull(previous.appearance.backgroundPath)
+        val truncated = image.copyOf(image.size / 2)
+        val backup = KairosBackup(
+            people = emptyList(),
+            circles = emptyList(),
+            preferences = AppPreferences(),
+            backgroundBase64 = java.util.Base64.getEncoder().encodeToString(truncated),
+        )
+
+        assertFailsWith<IllegalArgumentException> { backups.importJson(Json.encodeToString(backup), true) }
+        assertEquals(previous, repository.preferences)
+        assertEquals(setOf(path), storage.files.keys)
+        assertContentEquals(image, storage.files[path])
+    }
+
+    @Test
     fun invalidImageRejectedBeforeRestore() = runBlocking {
         val backup = KairosBackup(
             people = emptyList(),
