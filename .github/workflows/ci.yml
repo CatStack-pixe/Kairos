@@ -48,8 +48,11 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
       - name: Generate the Xcode project
         run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate --spec iosApp/project.yml
+          curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          (cd "$RUNNER_TEMP" && echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -)
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/xcodegen/bin/xcodegen" generate --spec iosApp/project.yml
       - name: Build and verify iOS app
         run: bash .github/scripts/ios.sh ${{ matrix.target }}
       - uses: actions/upload-artifact@v7.0.2
