@@ -1,8 +1,16 @@
 # Kairos
 
-[![CI](https://img.shields.io/github/actions/workflow/status/CatStack-pixe/Kairos/ci.yml?branch=main&label=CI)](https://github.com/CatStack-pixe/Kairos/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/CatStack-pixe/Kairos?display_name=tag)](https://github.com/CatStack-pixe/Kairos/releases/latest)
-[![License](https://img.shields.io/github/license/CatStack-pixe/Kairos)](https://github.com/CatStack-pixe/Kairos/blob/main/LICENSE)
+<p align="center">
+  <img src="assets/kairos-readme-icon.png" width="112" alt="Kairos app icon">
+</p>
+
+<p align="center">
+  <a href="https://github.com/CatStack-pixe/Kairos/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/CatStack-pixe/Kairos/ci.yml?branch=main&amp;label=CI" alt="CI"></a>
+  &nbsp;
+  <a href="https://github.com/CatStack-pixe/Kairos/releases/latest"><img src="https://img.shields.io/github/v/release/CatStack-pixe/Kairos?display_name=tag" alt="Latest release"></a>
+  &nbsp;
+  <a href="https://github.com/CatStack-pixe/Kairos/blob/main/LICENSE"><img src="https://img.shields.io/github/license/CatStack-pixe/Kairos" alt="MIT License"></a>
+</p>
 
 Kairos is an offline-first birthday calendar for Android and iOS, built with Kotlin Multiplatform and Compose Multiplatform.
 
