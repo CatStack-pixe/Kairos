@@ -39,7 +39,7 @@ print(next(d["udid"] for runtime, group in devices.items()
         test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.infinity.kairos
         test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$version"
         test "$(plutil -extract KairosGitHash raw "$app/Info.plist")" = "$revision"
-        xcrun lipo -verify_arch arm64 "$app/Kairos"
+        xcrun lipo "$app/Kairos" -verify_arch arm64
         xcrun vtool -show-build "$app/Kairos" | grep -E 'platform IOS$'
         stage=$(mktemp -d)
         mkdir "$stage/Payload"
