@@ -1,0 +1,40 @@
+name: Kairos
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  preGenCommand: |
+    set -eu
+    if [ -f iosApp/project.yml ]; then cd iosApp; fi
+    sips -z 1024 1024 ../assets/kairos-readme-icon.png --out Kairos/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+targets:
+  Kairos:
+    type: application
+    platform: iOS
+    sources:
+      - Kairos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.infinity.kairos
+        INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: arm64
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        KAIROS_GIT_HASH: local
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        FRAMEWORK_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/../build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"'
+        OTHER_LDFLAGS: "$(inherited) -ObjC -framework KairosKit -lsqlite3 -lc++"
+    preBuildScripts:
+      - name: Build KairosKit
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          cd "$SRCROOT/.."
+          bash gradlew embedAndSignAppleFrameworkForXcode
+schemes:
+  Kairos:
+    build:
+      targets:
+        Kairos: all
