@@ -1,5 +1,9 @@
 # Kairos
 
+[![CI](https://img.shields.io/github/actions/workflow/status/CatStack-pixe/Kairos/ci.yml?branch=main&label=CI)](https://github.com/CatStack-pixe/Kairos/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/CatStack-pixe/Kairos?display_name=tag)](https://github.com/CatStack-pixe/Kairos/releases/latest)
+[![License](https://img.shields.io/github/license/CatStack-pixe/Kairos)](https://github.com/CatStack-pixe/Kairos/blob/main/LICENSE)
+
 Kairos is an offline-first birthday calendar for Android and iOS, built with Kotlin Multiplatform and Compose Multiplatform.
 
 ## Features
