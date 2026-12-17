@@ -8,7 +8,6 @@
   <a href="https://github.com/CatStack-pixe/Kairos/releases"><img src="https://img.shields.io/github/downloads/CatStack-pixe/Kairos/total?style=flat-square&amp;label=downloads" alt="Downloads"></a>
   <a href="https://github.com/CatStack-pixe/Kairos/releases/latest"><img src="https://img.shields.io/github/v/release/CatStack-pixe/Kairos?display_name=tag&amp;style=flat-square&amp;label=latest%20release" alt="Latest release"></a>
   <a href="https://github.com/CatStack-pixe/Kairos/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/CatStack-pixe/Kairos/ci.yml?branch=main&amp;style=flat-square&amp;label=build" alt="Build"></a>
-  <a href="https://github.com/CatStack-pixe/Kairos/blob/main/LICENSE"><img src="https://img.shields.io/github/license/CatStack-pixe/Kairos?style=flat-square" alt="MIT License"></a>
 </p>
 
 Kairos is an offline-first birthday calendar for Android and iOS with Gregorian and Chinese lunar dates, private reminders, and customizable photo themes.
