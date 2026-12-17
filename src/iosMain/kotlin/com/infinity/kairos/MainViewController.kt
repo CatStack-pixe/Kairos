@@ -14,10 +14,12 @@ fun MainViewController() = run {
     val device = UIDevice.currentDevice
     val appVersion = NSBundle.mainBundle
         .objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "unknown"
+    val revision = NSBundle.mainBundle.objectForInfoDictionaryKey("KairosGitHash") as? String
+    val displayVersion = revision?.let { "$appVersion+$it" } ?: appVersion
     KairosLogger.info(
         "Runtime",
         "deviceModel=${device.model}; os=${device.systemName} ${device.systemVersion}; " +
-            "app=$appVersion; timezone=${TimeZone.currentSystemDefault().id}",
+            "app=$displayVersion; timezone=${TimeZone.currentSystemDefault().id}",
     )
     val driver = NativeSqliteDriver(KairosDatabase.Schema, "kairos.db")
     val repository = SqlDelightKairosRepository(driver)
