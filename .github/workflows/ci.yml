@@ -43,6 +43,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Select the iOS 26 SDK for Compose
+        if: matrix.target == 'simulator'
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
       - name: Generate the Xcode project
         run: |
           command -v xcodegen || brew install xcodegen
